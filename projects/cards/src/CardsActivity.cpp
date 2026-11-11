@@ -213,6 +213,30 @@ float smoothstep(float a, float b, float x) {
     const float t = clamp01((x - a) / (b - a));
     return t * t * (3.f - 2.f * t);
 }
+// A cover's very small copy (64 px) is drawn card-sized while the full one
+// loads: softened first, it reads as a blur instead of blocks (two 3x3 box
+// passes; the edge pixels repeat). The copy on the SD card stays as it was.
+void soften(std::vector<std::uint8_t>& rgba, int w, int h) {
+    if (w < 3 || h < 3 || rgba.size() < static_cast<size_t>(w) * h * 4) return;
+    std::vector<std::uint8_t> tmp(rgba.size());
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int y = 0; y < h; ++y) // across
+            for (int x = 0; x < w; ++x)
+                for (int c = 0; c < 4; ++c) {
+                    const int l = std::max(0, x - 1), r = std::min(w - 1, x + 1);
+                    tmp[(size_t)(y * w + x) * 4 + c] = static_cast<std::uint8_t>(
+                        (rgba[(size_t)(y * w + l) * 4 + c] + rgba[(size_t)(y * w + x) * 4 + c] + rgba[(size_t)(y * w + r) * 4 + c] + 1) / 3);
+                }
+        for (int y = 0; y < h; ++y) // down
+            for (int x = 0; x < w; ++x)
+                for (int c = 0; c < 4; ++c) {
+                    const int u = std::max(0, y - 1), d = std::min(h - 1, y + 1);
+                    rgba[(size_t)(y * w + x) * 4 + c] = static_cast<std::uint8_t>(
+                        (tmp[(size_t)(u * w + x) * 4 + c] + tmp[(size_t)(y * w + x) * 4 + c] + tmp[(size_t)(d * w + x) * 4 + c] + 1) / 3);
+                }
+    }
+}
+
 float easeOutBack(float t) { // a small overshoot, then settles
     t = clamp01(t);
     const float c1 = 1.4f, c3 = c1 + 1.f;
@@ -1013,8 +1037,10 @@ bool CardsActivity::onCreate() {
             ArtKind kind = ArtKind::Grid;
             std::vector<std::uint8_t> rgba;
             // (not an eShop banner's: that card is glass, see glassCard)
-            if (readShown(thumbPath(id), rgba, w, h, kind) && kind != ArtKind::Banner)
+            if (readShown(thumbPath(id), rgba, w, h, kind) && kind != ArtKind::Banner) {
+                soften(rgba, w, h);
                 out.push_back({id, std::move(rgba), w, h, kind});
+            }
         }
         threadDone();
         return out;
@@ -1710,8 +1736,13 @@ CardsActivity::Admit CardsActivity::reserveArtwork(std::uint64_t bytes, bool sto
 void CardsActivity::wantArt() {
     auto& page = games();
     std::vector<Job> jobs;
+    // While the row glides or is dragged, covers only: a background (1280 px)
+    // for every game passed held the loaders while the cards coming in waited,
+    // drawn from their 64 px copies. They come once it stops (updateCards).
+    const bool gliding = !gridOn() && (m_flingV != 0.f || m_dragging);
     auto add = [&](int i, int what, bool used = true) {
         if (i < 0 || i >= static_cast<int>(page.size())) return;
+        if (gliding && what != kCard) return;
         Art& a = m_art[page[(size_t)i].id];
         if (used) a.lastAccess = ++m_artAccess; // (not a prefetch: the far pages looked the most recent)
         bool& asked = what == kBackground ? a.bgAsked : what == kIcon ? a.iconAsked
@@ -1722,6 +1753,13 @@ void CardsActivity::wantArt() {
         jobs.push_back({page[(size_t)i], what, m_artGen});
     };
     const int s = sel();
+    // A glide: the covers where it will stop come first (the row slows by
+    // e^-3.2t, so it goes on v / 3.2 cards), the screenful from there on.
+    if (m_flingV != 0.f && !gridOn()) {
+        const int stop = std::clamp(static_cast<int>(std::lround(m_scroll + m_flingV / 3.2f)), 0,
+                                    std::max(0, static_cast<int>(page.size()) - 1));
+        for (int d = -1; d <= kCardsPerScreen; ++d) add(stop + d, kCard);
+    }
     add(s, kCard);
     add(s, kBackground);
     add(s, kIcon); // (a title picture can mean a search online: after the pictures you see)
@@ -1957,6 +1995,7 @@ void CardsActivity::takeArt() {
             // Its very small copy stays under it (drawCards): a cover let go shows
             // that until it's back, never a blank card.
             if (!d.small.empty() && (d.kind == ArtKind::Grid || d.kind == ArtKind::Box) && !m_thumbs.count(d.id)) {
+                soften(d.small, d.sw, d.sh); // (64 px: a few microseconds)
                 auto small = std::make_unique<nxui::Texture>();
                 if (reserveArtwork(65536) == Admit::kYes && small->loadFromPixels(app().gpu(), app().renderer(), d.small.data(), d.sw, d.sh))
                     m_thumbs[d.id] = {std::move(small), m_time, d.kind, seedOf(d.small.data(), d.sw, d.sh)};
@@ -10482,6 +10521,7 @@ bool CardsActivity::handleTouch() {
         if (!gridOn()) {
             const float v = -touchSpeed() / kCardPitch; // (cards a second; the row moves against the finger)
             m_flingV = std::abs(v) > 2.f ? std::clamp(v, -40.f, 40.f) : 0.f;
+            wantArt(); // (gliding: where it stops first; else the stopped card's background)
         }
         return true;
     }
@@ -10938,6 +10978,7 @@ void CardsActivity::onUpdate(float dt) {
         const int near = std::clamp(static_cast<int>(std::lround(m_scroll)), 0, static_cast<int>(last));
         if (near != sel()) select(near);
         if (std::abs(m_flingV) < 1.6f) m_flingV = 0.f; // (the easing below takes it onto the card)
+        if (m_flingV == 0.f) wantArt(); // stopped: its background and title picture now
     } else if (!m_dragging) {
         m_flingV = 0.f;
         m_scroll = motion ? m_scroll + (target - m_scroll) * (1.f - std::exp(-dt * 13.f)) : target;
