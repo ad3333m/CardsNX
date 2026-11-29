@@ -12,6 +12,7 @@
 #include <reent.h>
 
 #include <curl/curl.h>
+#include <switchu/sleep_network_policy.hpp>
 #include <nlohmann/json.hpp>
 #include <switchu/file_log.hpp>
 #include <switchu/tls_roots.hpp>
@@ -580,7 +581,7 @@ inline void threadFunc(void*) {
     std::vector<std::string> msgs;
     while (g_run.load()) {
         try { // (nothing in here may take HOME down: anything unexpected waits and tries again)
-        if (g_asleep.load()) {
+        if (!switchu::sleep_network::keepConnection(g_asleep.load())) {
             // The gateway closed for the sleep: Discord's messages and our heartbeats on
             // it can wake the console from its sleep with Wi-Fi on, again and again (warm,
             // the battery going down). Signed in again at the wake, straight away.
