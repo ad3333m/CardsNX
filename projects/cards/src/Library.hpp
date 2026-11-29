@@ -170,6 +170,7 @@ std::string albumVideoFile(const AlbumShot& shot);   // a video to play (console
 std::string albumPictureFile(const AlbumShot& shot);                         // a file to use (console memory: copied to the SD card)
 bool deleteAlbumShot(const AlbumShot& shot);
 // The HTTP status SteamGridDB answers this key with (200: it works; 401: refused; 0: no answer).
+// The key's check: the HTTP status, or minus curl's error when no answer came (switchu/steamgriddb_status.hpp).
 long steamGridDbCheck(const std::string& key);
 // The logs, the newest crash reports and `info` in one .zip on the SD card, for a GitHub issue.
 // No settings files (they hold sign-ins and keys). Its path, or "" if it couldn't be written.
