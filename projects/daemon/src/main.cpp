@@ -15,6 +15,7 @@ namespace diag = switchu::diagnostic;
 #include <switchu/lock_screen_preferences.hpp>
 #include "achievements_watch.hpp"
 #include "presence.hpp"
+#include <switchu/folder_merge.hpp>
 #include "companion.hpp"
 #include "app_manager.hpp"
 #include "ecs.hpp"
@@ -3349,34 +3350,12 @@ static void stopControlCacheWorker() {
 // sdmc:/switch/SwitchU move over once, item by item, never over something already there (HOME's
 // settings.json is home.json now, beside CardsNX's own). Then the old folders go: what's left in
 // them is this boot's logs and the old copies of what the update brought.
-static bool mergeOldFolder(const std::filesystem::path& from, const std::filesystem::path& to, bool config, int depth) { // false: one didn't move
-    namespace fs = std::filesystem;
-    std::error_code ec;
-    fs::create_directories(to, ec);
-    bool ok = true;
-    std::vector<fs::path> items;
-    for (auto it = fs::directory_iterator(from, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) items.push_back(it->path());
-    if (ec) return false; // (couldn't be read: kept as it is)
-    for (const fs::path& item : items) {
-        std::string name = item.filename().string();
-        if (config && depth == 0 && name.rfind("settings.json", 0) == 0) name = "home.json" + name.substr(13); // (and its .bak)
-        const fs::path dest = to / name;
-        if (!fs::exists(dest, ec)) {
-            fs::rename(item, dest, ec);
-            if (ec) ok = false;
-        } else if (fs::is_directory(item, ec) && fs::is_directory(dest, ec)) {
-            ok = depth < 8 && mergeOldFolder(item, dest, config, depth + 1) && ok;
-        }
-    }
-    return ok;
-}
-
 static void moveOldFolders() {
     std::error_code ec;
     for (const auto& [from, to] : {std::pair<const char*, const char*>{"sdmc:/config/SwitchU", "sdmc:/config/CardsNX"},
                                    std::pair<const char*, const char*>{"sdmc:/switch/SwitchU", "sdmc:/switch/CardsNX"}}) {
         if (!std::filesystem::is_directory(from, ec)) continue;
-        const bool moved = mergeOldFolder(from, to, std::strstr(from, "config") != nullptr, 0);
+        const bool moved = switchu::folder_merge::mergeOldFolder(from, to, std::strstr(from, "config") != nullptr, 0);
         if (moved) std::filesystem::remove_all(from, ec); // (only when nothing failed to move: nothing lost)
         switchu::FileLog::log("[daemon] moved %s to %s (%s)", from, to, moved && !ec ? "old folder gone" : "old folder kept");
     }
