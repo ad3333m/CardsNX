@@ -35,5 +35,10 @@ int main() {
     std::ofstream(previous) << "interrupted";
     assert(!cards::safe_file::replace(part, target, noOverwrite));
     assert(read(target) == "replacement" && read(previous) == "interrupted");
+    // After an interrupted rollback, the next successful direct install
+    // must clear the previous copy so FAT replacements can continue.
+    fs::remove(target);
+    assert(cards::safe_file::replace(part, target, noOverwrite));
+    assert(read(target) == "bad" && !fs::exists(previous));
     fs::remove_all(dir);
 }

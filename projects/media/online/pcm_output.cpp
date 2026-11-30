@@ -25,7 +25,8 @@ bool paused = false;
 void setOutputRate(int value) {
     std::lock_guard lock(mutex);
     rate = value;
-    queued = 0;
+    readAt = queued = 0;
+    mixedFrames = 0;
     changed.notify_all();
 }
 

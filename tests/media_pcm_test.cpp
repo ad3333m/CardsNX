@@ -37,4 +37,18 @@ int main() {
     pcm::setOutputRate(0);
     assert(!pcm::drain(cancelled));
     assert(!pcm::enqueue(decoded.data(), 441, cancelled));
+    // Reopening the mixer resets both the ring and its playback position.
+    pcm::setOutputRate(sampleRate);
+    assert(pcm::positionMs(sampleRate) == 0);
+    decoded.fill(1000);
+    mixed.fill(0);
+    assert(pcm::enqueue(decoded.data(), 441, cancelled));
+    pcm::mix(mixed.data(), 441);
+    assert(mixed.front() == 500 && pcm::positionMs(sampleRate) == 10);
+    pcm::setOutputRate(0);
+    pcm::setOutputRate(sampleRate);
+    assert(pcm::positionMs(sampleRate) == 0);
+    mixed.fill(0);
+    pcm::mix(mixed.data(), 441);
+    assert(mixed.front() == 0);
 }

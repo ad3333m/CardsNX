@@ -168,6 +168,8 @@ jobs:
             g++ -std=c++20 -Wall -Wextra -Iprojects/common/include -Iprojects/cards/src "tests/${test}_test.cpp" -o "/tmp/${test}_test"
             "/tmp/${test}_test"
           done
+          g++ -std=c++20 -Wall -Wextra -pthread -Iprojects/media/online tests/media_pcm_test.cpp projects/media/online/pcm_output.cpp -o /tmp/media_pcm_test
+          /tmp/media_pcm_test
 
       - name: Set xmake env
         run: echo "XMAKE_GLOBALDIR=${{ runner.workspace }}/xmake-global" >> "$GITHUB_ENV"

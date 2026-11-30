@@ -390,8 +390,12 @@ void Audio::update() {
             m_position = 0.f;
             if (m_current) {
                 Mix_VolumeMusic(MIX_MAX_VOLUME * m_volume / 100);
-                Mix_FadeInMusic(m_current, 1, 600);
-                if (m_sysPaused) Mix_PauseMusic();
+                if (Mix_FadeInMusic(m_current, 1, 600) < 0) {
+                    m_isPlaying = false;
+                    m_playing = -1;
+                    // Keep the player usable without repeatedly reopening a
+                    // broken track on every frame.
+                } else if (m_sysPaused) Mix_PauseMusic();
             }
         }
         loadWanted(); // one asked for while this was read
@@ -469,7 +473,12 @@ void Audio::spectrum(float* out) const {
         return;
     }
     // The slice being heard now: one per 1024 samples since that mix.
-    const float ms = static_cast<float>(armTicksToNs(armGetSystemTick() - g_vizTick)) / 1e6f;
+    const auto elapsed = armGetSystemTick() - g_vizTick;
+    if (elapsed > armNsToTicks(500'000'000ULL)) {
+        std::fill(out, out + kBands, 0.f);
+        return;
+    }
+    const float ms = static_cast<float>(armTicksToNs(elapsed)) / 1e6f;
     const int i = std::clamp(static_cast<int>(ms / (1000.f * kFft / kRate)), 0, g_vizCount - 1);
     std::copy(g_viz[(size_t)i].begin(), g_viz[(size_t)i].end(), out);
 }
