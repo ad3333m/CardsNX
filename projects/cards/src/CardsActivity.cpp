@@ -3253,14 +3253,13 @@ std::uint64_t CardsActivity::hostTitleId() const {
     // An official game (0100...) first; a patched app (0500...) only when there's none.
     // (Build 165 borrowed an NRO forwarder moved onto Games: no homebrew opened.)
     HostCandidate best;
-    // Search the canonical pages, not their current display ordering.
-    for (int p = 0; p < kPageCount; ++p)
-        for (const Game& g : m_pages[p]) {
-            if (!g.id || isRunning(g.id) || !g.path.empty() || !g.action.empty() || g.homebrew) continue;
-            if (g.flags && (!(g.flags & AppViewFlag_CanLaunch) || (g.flags & AppViewFlag_IsGameCard))) continue;
-            const HostCandidate next{g.id, (g.id >> 56) == 0x01, g.flags != 0};
-            if (preferHost(next, best)) best = next;
-        }
+    // Keep the original Games-only eligibility; display sort cannot select a different host.
+    for (const Game& g : m_pages[kGames]) {
+        if (!g.id || isRunning(g.id) || !g.path.empty() || !g.action.empty() || g.homebrew) continue;
+        if (g.flags && (!(g.flags & AppViewFlag_CanLaunch) || (g.flags & AppViewFlag_IsGameCard))) continue;
+        const HostCandidate next{g.id, (g.id >> 56) == 0x01, g.flags != 0};
+        if (preferHost(next, best)) best = next;
+    }
     return best.id;
 }
 
@@ -11007,8 +11006,10 @@ void CardsActivity::onUpdate(float dt) {
                         s.launches = t->second.launches;
                     }
                 }
-                if (!s.seconds || !s.last) {
-                    // Fill missing fields without erasing valid PDM metadata.
+                if ((!s.seconds && !s.last) ||
+                    ((id >> 56) == 0x05 && (!s.seconds || !s.last))) {
+                    // Fill gaps for forwarders from the existing console-wide
+                    // fallback, without replacing valid PDM metadata.
                     PlayStat loggedStat;
                     loggedStat.id = id;
                     if (fromLog(loggedStat)) {
@@ -11924,6 +11925,10 @@ bool CardsActivity::cardRect(int index, nxui::Rect& card, float& chosen) {
 void CardsActivity::drawCards(nxui::Renderer& r) {
     auto& page = games();
     if (page.empty()) {
+        if (m_page >= kPageCount && !m3()) {
+            const std::string name = fit(m_fBody, pageName(m_page), 640.f);
+            textMid(r, m_fBody, name, kCardFirstX + 4.f, 100.f, kMuted.withAlpha(0.95f), 0.9f);
+        }
         textMid(r, m_fLabel, m_page == kHomebrew ? "No homebrew in sdmc:/switch"
                              : m_page == kMedia  ? "No media apps yet"
                              : m_page >= kPageCount ? "This page is empty. Use + on a game or app to add it."
