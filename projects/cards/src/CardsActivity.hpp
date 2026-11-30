@@ -331,6 +331,8 @@ private:
     float m_lockIn = 0.f, m_unlockT = -1.f; // opening it: 0 -> 1, then it's gone
     float m_lockIdle = 0.f;                 // locked and ignored for this long
     bool m_musicPausedForLock = false;      // the lock screen paused the music
+    bool m_chargerWhileAsleep = false;      // the cable went in or out during a sleep (the console wakes for it)
+    bool m_musicOnInput = false;            // woken by the cable: the music waits for a button or a touch
     bool m_switubePausedForLock = false;
     bool m_switubePausePendingForLock = false;
 #ifdef SWITCHU_MENU
