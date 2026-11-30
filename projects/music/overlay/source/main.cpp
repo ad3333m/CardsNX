@@ -286,6 +286,8 @@ class Player : public tsl::Gui {
     Item *play{};
     Item *enableReboot{};
     Item *autoAdvanceItem{};
+    Item *repeatItem{};
+    Item *shuffleItem{};
     int pendingVolume = -1;
     int pendingSeek = -1;
     tsl::elm::TrackBar *seek{};
@@ -368,7 +370,9 @@ class Player : public tsl::Gui {
 
         // Where it's from, and whether it plays.
         r->drawString("YouTube Music", false, x + 24, y + 36, 16, soft);
-        const char *state = !serviceIsActive(&service) ? "OFFLINE" : playing ? "PLAYING" : status.title[0] ? "PAUSED" : "READY";
+        const char *state = !serviceIsActive(&service) ? "OFFLINE" :
+            status.playback_state == SwitubePlaybackState_Buffering ? "LOADING" :
+            playing ? "PLAYING" : status.playback_state == SwitubePlaybackState_Paused ? "PAUSED" : "READY";
         const int cw = static_cast<int>(r->drawString(state, false, 0, 0, 13, none).first) + 26;
         pill(r, x + w - 24 - cw, y + 17, cw, 26, playing ? pink : track);
         r->drawString(state, false, x + w - 24 - cw + 13, y + 35, 13, white);
@@ -440,7 +444,7 @@ class Player : public tsl::Gui {
         volume = new tsl::elm::TrackBar("♪");
         volume->setValueChangedListener([this](u8 value) { pendingVolume = value; });
         list->addItem(volume);
-        seek = new tsl::elm::TrackBar("Seek");
+        seek = new tsl::elm::TrackBar("Seek (downloads)");
         seek->setValueChangedListener([this](u8 value) { if (status.flags & SwitubeStatusFlag_CanSeek) pendingSeek = value; });
         list->addItem(seek);
         autoAdvanceItem = row("Auto-play next song", [this] {
@@ -450,6 +454,21 @@ class Player : public tsl::Gui {
             if (R_FAILED(rc)) showError(connection, "Auto-play setting failed", rc);
         });
         autoAdvanceItem->setValue("Off");
+        repeatItem = row("Repeat", [this] {
+            if (!serviceIsActive(&service)) return;
+            u32 value = (status.flags & SwitubeStatusFlag_RepeatAll) ? SwitubeRepeatMode_One :
+                        (status.flags & SwitubeStatusFlag_RepeatOne) ? SwitubeRepeatMode_Off : SwitubeRepeatMode_All;
+            Result rc = serviceDispatchIn(&service, SwitubeIpcCommand_SetRepeatMode, value);
+            if (R_FAILED(rc)) showError(connection, "Repeat setting failed", rc);
+        });
+        repeatItem->setValue("Off");
+        shuffleItem = row("Shuffle", [this] {
+            if (!serviceIsActive(&service)) return;
+            u32 value = (status.flags & SwitubeStatusFlag_Shuffle) ? 0u : 1u;
+            Result rc = serviceDispatchIn(&service, SwitubeIpcCommand_SetShuffle, value);
+            if (R_FAILED(rc)) showError(connection, "Shuffle setting failed", rc);
+        });
+        shuffleItem->setValue("Off");
         row("Queue", [] { tsl::changeTo<Results>(std::string{}, false, false, true); });
         row("Find music or video", [] { tsl::changeTo<Search>(); });
         row("Playlists", [] { tsl::changeTo<Results>(std::string{}, false, true); });
@@ -535,6 +554,9 @@ class Player : public tsl::Gui {
             seek->setProgress(progress);
         }
         autoAdvanceItem->setValue((status.flags & SwitubeStatusFlag_AutoAdvance) ? "On" : "Off");
+        repeatItem->setValue((status.flags & SwitubeStatusFlag_RepeatOne) ? "One" :
+                             (status.flags & SwitubeStatusFlag_RepeatAll) ? "All" : "Off");
+        shuffleItem->setValue((status.flags & SwitubeStatusFlag_Shuffle) ? "On" : "Off");
         if (enableReboot) enableReboot->setText("YouTube Music is ready");
         play->setText(status.playback_state == SwitubePlaybackState_Buffering ? "Loading… (A pause)" :
                       status.playback_state == SwitubePlaybackState_Playing ? "Pause" : "Play");

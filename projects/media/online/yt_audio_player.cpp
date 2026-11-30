@@ -170,6 +170,7 @@ void YtAudioPlayer::setVolume(float volume) { native::pcm::setVolume(volume); }
 
 void YtAudioPlayer::audioWorker(std::string url, uint32_t durMs, uint64_t contentLength,
                                 std::shared_ptr<std::atomic<bool>> stopToken) {
+  const auto start = std::chrono::steady_clock::now();
   auto reader = std::make_shared<BufferReader>();
   reader->stopToken = stopToken;
   Thread transfer{};
@@ -466,6 +467,11 @@ void YtAudioPlayer::audioWorker(std::string url, uint32_t durMs, uint64_t conten
             if (!native::pcm::enqueue(pcmOut.data(), outSamples, *stopToken)) {
               if (!stopToken->load()) playbackError = "HOME audio output closed.";
               break;
+            }
+            if (!queuedAudio) {
+              const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                  std::chrono::steady_clock::now() - start).count();
+              nxlog::pushf("Music first PCM queued in %lld ms", static_cast<long long>(ms));
             }
             queuedAudio = true;
           }

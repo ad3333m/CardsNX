@@ -213,8 +213,12 @@ class Music {
             if (stream.url.empty()) throw std::runtime_error("Download no longer on SD card");
         } else {
             ensureNetwork();
+            const auto start = milliseconds();
             if (!client.resolveAudioStream(track.id, stream) || !stream.url.starts_with("https://"))
                 throw std::runtime_error("Stream unavailable");
+            nxlog::pushf("Music stream resolved in %llu ms (bitrate %d, bytes %llu)",
+                         static_cast<unsigned long long>(milliseconds() - start), stream.bitrate,
+                         static_cast<unsigned long long>(stream.contentLength));
         }
         if (!openAudio()) throw std::runtime_error("Audio output unavailable");
         player.stop();
