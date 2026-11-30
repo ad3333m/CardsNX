@@ -131,17 +131,24 @@ struct Settings {
             writeLater(kBackup, std::move(text));
             return;
         }
-        loaded = Settings{};
-        if (loaded.readFile(kBackup, nullptr)) {
-            loaded.readable = true;
-            *this = std::move(loaded);
-            return;
+        // A power loss between two renames can leave the last primary or
+        // backup under its rollback name. Prefer the newest primary rollback.
+        for (const std::string& path : {std::string(kPath) + ".previous",
+                 std::string(kBackup), std::string(kBackup) + ".previous"}) {
+            loaded = Settings{};
+            if (loaded.readFile(path.c_str(), nullptr)) {
+                loaded.readable = true;
+                *this = std::move(loaded);
+                return;
+            }
         }
-        std::error_code primaryError, backupError;
-        const bool havePrimary = std::filesystem::exists(kPath, primaryError);
-        const bool haveBackup = std::filesystem::exists(kBackup, backupError);
         *this = Settings{};
-        readable = !primaryError && !backupError && !havePrimary && !haveBackup;
+        readable = true;
+        for (const std::string& path : {std::string(kPath), std::string(kBackup),
+                 std::string(kPath) + ".previous", std::string(kBackup) + ".previous"}) {
+            std::error_code ec;
+            if (std::filesystem::exists(path, ec) || ec) readable = false;
+        }
         normalizePages();
     }
 

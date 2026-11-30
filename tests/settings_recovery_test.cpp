@@ -42,6 +42,10 @@ int main() {
     fs::remove(Settings::kPath);
     blocked.load(); blocked.save();
     assert(!blocked.readable && !fs::exists(Settings::kPath));
+    // Interrupted rename: recover the last primary even when backup is invalid.
+    std::ofstream(std::string(Settings::kPath) + ".previous") << R"({"musicVolume":41})";
+    Settings interrupted; interrupted.load();
+    assert(interrupted.readable && interrupted.musicVolume == 41);
     fs::current_path(original);
     fs::remove_all(dir);
 }

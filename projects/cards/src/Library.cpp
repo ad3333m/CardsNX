@@ -1,4 +1,5 @@
 #include "Library.hpp"
+#include "SafeFileReplace.hpp"
 #include <switchu/steamgriddb_status.hpp>
 #include "Settings.hpp"
 
@@ -870,19 +871,8 @@ void writerLoop() {
         g_writes.erase(next);
         g_writing = true;
         lk.unlock();
-        std::error_code ec;
-        std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
-        const std::string tmp = path + ".part";
-        bool ok;
-        {
-            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-            out.write(data.data(), static_cast<std::streamsize>(data.size()));
-            ok = static_cast<bool>(out);
-        }
-        if (ok) {
-            std::filesystem::remove(path, ec);
-            std::filesystem::rename(tmp, path, ec);
-        }
+        if (!safe_file::write(path, data))
+            std::fprintf(stderr, "[CardsNX] Could not safely write %s\n", path.c_str());
         lk.lock();
         g_writing = false;
         g_writeCv.notify_all();
