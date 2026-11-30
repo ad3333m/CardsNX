@@ -9,7 +9,7 @@ Sources: https://github.com/ad3333m/CardsNX/pulls
 | PR | Integration disposition |
 |---|---|
 | 111 | Already present: music search, reliability and memory fix. |
-| 109 | Partial: QR failure UI and CAPTCHA diagnostics adapted, exhausted refreshes become retryable and auth response bodies are no longer logged. Grid/input redesign remains deferred for three-way reconciliation and UI testing. |
+| 109 | Partial: QR failure UI and diagnostics, plus transactional settings loading, last-good backup recovery and blocked saves after unreadable files. Grid/input redesign remains deferred for three-way reconciliation and UI testing. |
 | 108 | Integrated: legacy update ZIP and folder merge. |
 | 107 | Integrated: application focus after wake. |
 | 105 | Integrated: SteamGridDB error classification and TLS roots retry. |

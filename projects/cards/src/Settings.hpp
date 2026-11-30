@@ -6,7 +6,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <map>
+#include <iterator>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -110,15 +111,48 @@ struct Settings {
     }
 
     static constexpr const char* kPath = "sdmc:/config/CardsNX/settings.json";
+    static constexpr const char* kBackup = "sdmc:/config/CardsNX/settings.json.bak";
+    // Never overwrite settings after a failed read or parse. A valid backup
+    // or a confirmed first launch is sufficient to allow saving again.
+    bool readable = false;
 
     bool pinGameCard() const { return (gameCardDisplay & 1) != 0; }
     bool showGameCardTitle() const { return (gameCardDisplay & 2) != 0; }
 
     void load() {
+        // Each read is transactional: a type error late in the document must
+        // not leave a partly populated Settings object or contaminate backup.
+        Settings loaded;
+        std::string text;
+        if (loaded.readFile(kPath, &text)) {
+            loaded.readable = true;
+            *this = std::move(loaded);
+            writeLater(kBackup, std::move(text));
+            return;
+        }
+        loaded = Settings{};
+        if (loaded.readFile(kBackup, nullptr)) {
+            loaded.readable = true;
+            *this = std::move(loaded);
+            return;
+        }
+        std::error_code primaryError, backupError;
+        const bool havePrimary = std::filesystem::exists(kPath, primaryError);
+        const bool haveBackup = std::filesystem::exists(kBackup, backupError);
+        *this = Settings{};
+        readable = !primaryError && !backupError && !havePrimary && !haveBackup;
+        normalizePages();
+    }
+
+private:
+    bool readFile(const char* path, std::string* textOut) {
         try {
-            std::ifstream in(kPath);
-            if (!in) return;
-            const auto j = nlohmann::json::parse(in);
+            std::ifstream in(path, std::ios::binary);
+            if (!in) return false;
+            std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (in.bad()) return false;
+            const auto j = nlohmann::json::parse(text);
+            if (!j.is_object()) return false;
             music = j.value("music", music);
             musicVolume = j.value("musicVolume", musicVolume);
             shuffle = j.value("shuffle", shuffle);
@@ -195,12 +229,17 @@ struct Settings {
             language = j.value("language", language);
             const char* const keys[4] = {"orderGames", "orderHomebrew", "orderNintendo", "orderMedia"};
             for (int p = 0; p < 4; ++p) order[p] = j.value(keys[p], order[p]);
+            normalizePages();
+            if (textOut) *textOut = std::move(text);
+            return true;
         } catch (...) {
+            return false;
         }
-        normalizePages();
     }
 
+public:
     void save() const {
+        if (!readable) return;
         nlohmann::json j = {{"music", music}, {"musicVolume", musicVolume}, {"shuffle", shuffle}, {"repeat", repeat}, {"musicInGames", musicInGames},
                             {"sounds", sounds}, {"soundVolume", soundVolume}, {"players", players},
                             {"motion", motion}, {"bgMotion", bgMotion}, {"startPage", startPage}, {"pageOrder", pageOrder},
