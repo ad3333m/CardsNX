@@ -159,7 +159,7 @@ void map(uint64_t raw, uint64_t& out, uint64_t from, uint64_t to) {
 // Every controller, each as it is held. A single Joy-Con (no grip, no pair) is
 // held sideways, rail up, as on the console's own HOME: its stick is turned a
 // quarter, its four buttons are A (right) B (bottom) X (top) Y (left), and SL /
-// SR are L / R (they scroll). Its stick drives the menu as the left stick does.
+// SR are L / R (the shoulder buttons). Its stick drives the menu as the left stick does.
 void Input::readControllers(uint64_t& held, HidAnalogStickState& ls, HidAnalogStickState& rs) {
     auto bigger = [](const HidAnalogStickState& a, const HidAnalogStickState& b) {
         return std::abs(static_cast<int>(b.x)) + std::abs(static_cast<int>(b.y)) >

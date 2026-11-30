@@ -11751,8 +11751,13 @@ void CardsActivity::onUpdate(float dt) {
     if (in.isDown(B::Plus)) openOptions();
     if (in.isDown(B::X)) askClose();
     if (in.isDown(B::Minus)) openNotifications();
-    if (in.isDown(B::L)) openDiscord();
-    if (in.isDown(B::R)) openQuick();
+    if (gridOn()) { // the grid's pages, as SwitchU's L / R (its arrows show them)
+        if (in.isDown(B::L)) gridPage(-1, false);
+        if (in.isDown(B::R)) gridPage(1, false);
+    } else {
+        if (in.isDown(B::L)) openDiscord();
+        if (in.isDown(B::R)) openQuick();
+    }
     if (in.isDown(B::ZL)) switchPage(-1);
     if (in.isDown(B::ZR)) switchPage(1);
     // Y: a tap opens Search; held half a second, the chosen game is picked up
