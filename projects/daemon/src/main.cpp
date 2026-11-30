@@ -2158,6 +2158,15 @@ static bool handleMenuCommand() {
         return true;
     }
 
+    case smi::SystemMessage::ApplyIdlePolicy: {
+        // The menu changed the auto-sleep plans in setsys. am only applies
+        // them when the system applet asks; the menu (a library applet) gets
+        // 0x1159 from the same call.
+        const Result rc = appletLoadAndApplyIdlePolicySettings();
+        switchu::FileLog::log("[smi] apply idle policy rc=0x%X", rc);
+        break;
+    }
+
     case smi::SystemMessage::LockFramePresented:
         break;
 
