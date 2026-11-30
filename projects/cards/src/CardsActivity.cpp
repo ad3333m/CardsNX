@@ -7027,7 +7027,7 @@ void CardsActivity::switubeDo(Switube::Cmd c, int value) {
 
 float CardsActivity::switubePos() const {
     float s = static_cast<float>(m_sp.progressMs) / 1000.f;
-    if (!m_sp.online && m_sp.playing && m_sp.at) s += static_cast<float>(armTicksToNs(armGetSystemTick() - m_sp.at)) / 1e9f;
+    if (!m_sp.online && m_sp.playing && !m_sp.buffering && m_sp.at) s += static_cast<float>(armTicksToNs(armGetSystemTick() - m_sp.at)) / 1e9f;
     return m_sp.durationMs > 0 ? std::min(s, static_cast<float>(m_sp.durationMs) / 1000.f) : s;
 }
 
@@ -7452,7 +7452,8 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     if (now >= 0 && !titles.empty())
         sub += "    " + trf("Song {n} of {total}", {std::to_string(now + 1), std::to_string(titles.size())});
     if (!m_settings.music) sub = "Music is off: play to start it";
-    if (spot) sub = m_sp.active ? m_sp.artist : std::string("Browse music (X)");
+    if (spot) sub = m_sp.buffering ? "Loading audio..." : m_sp.active ?
+        (m_sp.canSeek ? m_sp.artist : m_sp.artist + "  |  Streaming") : std::string("Browse music (X)");
     r.drawText(fit(m_fBody, sub, kMusicInfoW), {kMusicInfoX, 194.f + dy}, &m_fBody, quiet.withAlpha(a));
     const float length = spot ? m_sp.durationMs / 1000.f : m_audio.duration();
     const float songAt = spot ? switubePos() : m_settings.music ? m_audio.position() : 0.f;
@@ -13295,7 +13296,8 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
     if (spot) song = !m_sp.track.empty() ? m_sp.track : m_sp.connected ? "Nothing playing" : "Connecting to HomeNX Media...";
     const float ss = fitScale(m_fPill, song, w - 36.f, 0.8f);
     textMid(r, m_fPill, fit(m_fPill, song, w - 36.f, ss), player.x + 18.f, player.y + 26.f, kWhite.withAlpha(a), ss);
-    const std::string from = !spot ? tr("HOME music") : m_sp.artist.empty() ? std::string(m_sp.online ? "YouTube Music" : "Downloads") : m_sp.artist;
+    const std::string from = !spot ? tr("HOME music") : m_sp.buffering ? "Loading audio..." :
+        m_sp.artist.empty() ? std::string(m_sp.online ? "YouTube Music" : "Downloads") : m_sp.artist;
     textMid(r, m_fBody, fit(m_fBody, from, w - 36.f, 0.9f), player.x + 18.f, player.y + 50.f, kMuted.withAlpha(0.8f * a), 0.9f);
     const bool playing = spot ? m_sp.playing : m_settings.music && !m_audio.paused();
     const char* buttons[kQPlayerButtons] = {"prev", playing ? "pause" : "play", "next", "repeat", "shuffle", "playlist"};
