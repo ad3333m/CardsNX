@@ -107,6 +107,7 @@ void YtAudioPlayer::play(const std::string& url, uint32_t durationMs, uint64_t c
     lastError_.clear();
     currentToken_ = token;
     durationMs_ = durationMs;
+    seekable_ = url.starts_with("sdmc:/");
     seekBaseMs_ = 0;
     seekTargetMs_ = -1;
     isPlaying_ = true;
@@ -134,10 +135,10 @@ uint32_t YtAudioPlayer::getPositionMs() const {
 }
 
 void YtAudioPlayer::seekTo(uint32_t positionMs) {
+  if (!seekable_) return;
   const auto duration = durationMs_.load();
   if (duration) positionMs = std::min(positionMs, duration);
   seekTargetMs_.store(static_cast<int64_t>(positionMs));
-  native::pcm::reset();
 }
 
 std::string YtAudioPlayer::takeError() {
@@ -161,6 +162,7 @@ void YtAudioPlayer::stop() {
   if (currentToken_) currentToken_->store(true);
   joinWorker(decoder_);
   isPlaying_ = isPaused_ = false;
+  seekable_ = false;
   native::pcm::reset();
 }
 
@@ -431,6 +433,7 @@ void YtAudioPlayer::audioWorker(std::string url, uint32_t durMs, uint64_t conten
         swr_init(swrCtx);
         seekBaseMs_ = static_cast<uint32_t>(seekMs);
         native::pcm::reset();
+        native::pcm::setPaused(isPaused_.load());
       } else {
         nxlog::pushf("YtAudioPlayer: seek failed for %lld ms", seekMs);
       }

@@ -1,5 +1,5 @@
 #include "NativeYoutube.hpp"
-#include "YoutubeExtended.hpp"
+#include "YoutubeSearch.hpp"
 #include "NXConsoleLog.h"
 #include "download_path.hpp"
 #include "media_transfer.hpp"
@@ -187,50 +187,15 @@ Switube::Page NativeYoutube::browse(Switube::Browse cmd, std::uint64_t generatio
     };
     bool ok = false;
     if (cmd == Browse::OnlineSearch) {
-        const auto id = youtube_extended::videoId(query);
-        if (!id.empty()) {
-            switube::YtTrack track;
-            track.id = id;
-            track.title = "YouTube video (" + id + ")";
-            track.artist = "YouTube";
-            addTrack(track);
-            ok = true;
-        } else if (query.starts_with("https://") || query.starts_with("http://") ||
-                   query.starts_with("id:")) {
-            return page("Invalid YouTube video link or ID.");
-        } else {
-            using Filter = switube::YtSearchFilter;
-            auto music = [&](const std::string& term, Filter filter, size_t limit) {
-                std::vector<switube::YtTrack> results;
-                std::string continuation;
-                const bool found = m_client.searchTracks(term, filter, results, continuation, "", limit);
-                for (const auto& result : results) addTrack(result);
-                return found;
-            };
-            auto videos = [&](const std::string& term, size_t limit) {
-                std::vector<switube::YtTrack> results;
-                const bool found = m_client.searchYoutubeVideos(term, results, limit);
-                for (const auto& result : results) addTrack(result);
-                return found;
-            };
-            if (query.starts_with("songs:")) ok = music(query.substr(6), Filter::Songs, 32);
-            else if (query.starts_with("videos:")) ok = music(query.substr(7), Filter::Videos, 32);
-            else if (query.starts_with("youtube:")) ok = videos(query.substr(8), 32);
-            else {
-                // Preserve songs, reserve space for mixes and regular YouTube results.
-                ok = music(query, Filter::Songs, 12);
-                if (!m_cancel) ok = music(query, Filter::Videos, 10) || ok;
-                if (!m_cancel) ok = videos(query, 10) || ok;
-            }
-        }
+        ok = youtube_extended::search(m_client, query, m_tracks, &m_cancel);
     } else {
         std::vector<switube::YtShelf> shelves;
         ok = m_client.getHomeFeed(shelves);
         for (const auto& shelf : shelves)
             for (const auto& result : shelf.tracks) addTrack(result);
     }
-    return page(!ok ? "YouTube Music could not load. Try again." :
-        m_tracks.empty() ? "No playable results. Try youtube: or paste a video link." : "");
+    return page(!ok || m_tracks.empty() ?
+        "No playable results. Try youtube: or paste a video link." : "");
 }
 
 bool NativeYoutube::play(unsigned index) {
