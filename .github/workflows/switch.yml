@@ -2,7 +2,7 @@ name: Build HomeNX
 
 on:
   push:
-    branches: [music-polish]
+    branches: [music-polish, integration/all-fixes]
   workflow_dispatch:
 
 env:
@@ -113,7 +113,7 @@ jobs:
 
       # Other branches: a beta for testers, so a bug is found before everyone gets the build.
       - name: Publish beta
-        if: github.ref != 'refs/heads/master'
+        if: github.ref == 'refs/heads/music-polish'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -282,7 +282,7 @@ jobs:
 
       # Other branches: a beta for testers, so a bug is found before everyone gets the build.
       - name: Publish beta
-        if: github.ref != 'refs/heads/master'
+        if: github.ref == 'refs/heads/music-polish'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

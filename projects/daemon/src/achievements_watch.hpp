@@ -1,7 +1,7 @@
 #pragma once
 // HomeNX achievements while a game is played (switchu/achievements.hpp): this
 // thread counts the time the game is in front, and when a milestone is reached
-// it's kept (config/SwitchU/achievements.txt) and shown over the game through
+// it's kept (config/CardsNX/achievements.txt) and shown over the game through
 // Ultrahand's notifications (config/ultrahand/notifications/*.notify), whatever
 // overlay is loaded. HOME (CardsNX) says what's new too, for consoles without it.
 // A game with a pack (switchu/achievement_packs.hpp) also has its own: its memory
@@ -161,7 +161,7 @@ inline void statusPopup(const char* app, bool battery, const std::string& title,
 inline bool statusPopupsAllowed() {
     std::error_code ec;
     return std::filesystem::exists("sdmc:/switch/.overlays/ovlmenu.ovl", ec)
-        && !std::filesystem::exists("sdmc:/config/SwitchU/no_popups", ec);
+        && !std::filesystem::exists("sdmc:/config/CardsNX/no_popups", ec);
 }
 
 inline void watchStatus(bool inGame, bool allowed) {
@@ -204,12 +204,7 @@ inline std::string gameName(std::uint64_t title) {
 }
 
 // The hour on the console's clock, in its time zone (12 when it can't tell).
-// The daemon never calls timeInitialize() and closes the clock and time zone
-// sessions after reading the boot time (time_budget.hpp), so the time service
-// calls always failed here and the "night" milestone never unlocked. time()
-// and localtime_r() only need that boot time, as the log timestamps do. Until
-// the boot time is read, time() counts from 1970 (seconds since boot): treat
-// any date before 2020 as unknown.
+// Use the boot-synchronized libc clock: the daemon does not hold time service sessions.
 inline int localHour() {
     const std::time_t now = std::time(nullptr);
     std::tm local{};
