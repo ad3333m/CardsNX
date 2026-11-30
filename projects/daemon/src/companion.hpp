@@ -9,6 +9,7 @@
 // newlib heap, the small WebSocket client, the shared network start.
 #include "achievements_watch.hpp"
 #include "presence.hpp"
+#include <switchu/sleep_network_policy.hpp>
 
 #include <switchu/achievements.hpp>
 #include <switchu/control_cache.hpp>
@@ -24,6 +25,7 @@ inline constexpr const char* kPhoneSettings = "sdmc:/config/CardsNX/companion_se
 inline constexpr const char* kCardsSettings = "sdmc:/config/CardsNX/settings.json";
 inline Thread g_thread;
 inline std::atomic<bool> g_run{false};
+inline std::atomic<bool> g_asleep{false}; // the console sleeps: no connection kept open
 inline bool g_started = false;
 inline std::atomic<u64> g_launch{0};           // a game the phone asked for (main.cpp takes it to the menu)
 inline std::atomic<bool> g_settingsNew{false}; // the phone changed settings (main.cpp tells the menu)
@@ -502,6 +504,16 @@ inline void threadFunc(void*) {
     auto now = []() { return armTicksToNs(armGetSystemTick()) / 1'000'000ULL; };
     while (g_run.load()) {
         try {
+            if (!switchu::sleep_network::keepConnection(g_asleep.load())) {
+                // The relay closed for the sleep: the state sent every 25 s and the relay's
+                // own traffic can wake the console from its sleep with Wi-Fi on (warm, the battery
+                // going down). The phone sees it offline until the wake, then it's back at once.
+                if (gw.isOpen()) gw.close();
+                retryAt = 0;
+                failures = 0;
+                svcSleepThread(1'000'000'000ULL);
+                continue;
+            }
             const u64 t = now();
             if (t >= cfgAt) {
                 cfg = readCfg();
@@ -623,6 +635,9 @@ inline void start() {
         detail::g_started = true;
     }
 }
+
+// The console goes to sleep (true) or has woken (false).
+inline void setAsleep(bool asleep) { detail::g_asleep.store(asleep); }
 
 inline void stop() {
     if (!detail::g_started) return;

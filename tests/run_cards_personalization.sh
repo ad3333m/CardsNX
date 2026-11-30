@@ -23,6 +23,10 @@ c++ -std=gnu++20 -Iprojects/common/include -I"$json_include" \
 ASAN_OPTIONS=detect_leaks=0 timeout --kill-after=5s 20s "$test_dir/wake-test"
 echo 'Wake lock-screen and controller notification tests passed.'
 c++ -std=gnu++20 -Wall -Wextra -Werror -Iprojects/common/include \
+    "${sanitizer_flags[@]}" tests/sleep_network_test.cpp -o "$test_dir/sleep-network-test"
+ASAN_OPTIONS=detect_leaks=0 timeout --kill-after=5s 20s "$test_dir/sleep-network-test"
+echo 'Sleep network (closed connections, Nextendo counts) tests passed.'
+c++ -std=gnu++20 -Wall -Wextra -Werror -Iprojects/common/include \
     "${sanitizer_flags[@]}" tests/steamgriddb_status_test.cpp -o "$test_dir/steamgriddb-status-test"
 ASAN_OPTIONS=detect_leaks=0 timeout --kill-after=5s 20s "$test_dir/steamgriddb-status-test"
 echo 'SteamGridDB key check status tests passed.'
