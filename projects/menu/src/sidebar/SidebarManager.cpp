@@ -1,4 +1,5 @@
 #include "SidebarManager.hpp"
+#include <switchu/sidebar_slots.hpp>
 #include "core/DebugLog.hpp"
 #include <nxui/core/I18n.hpp>
 #include <nxui/core/Input.hpp>
@@ -44,6 +45,7 @@ void SidebarManager::build(nxui::GpuDevice& gpu, nxui::Renderer& ren,
     const float totalH = kSidebarRows * btnSize + (kSidebarRows - 1) * gap;
     float startY = 360.f - totalH * 0.5f;
 
+    m_order = order;
     m_leftButtons.clear();
     m_rightButtons.clear();
     m_settingsButton = nullptr;
@@ -166,14 +168,18 @@ void SidebarManager::setDynamicLineLayout(bool enabled) {
     const float startY = 360.f - totalH * 0.5f;
     const float rightX = 1280.f - kSidebarMarginX - kSidebarButtonSize;
     for (std::size_t i = 0; i < m_leftButtons.size(); ++i) {
+        const int row = switchu::sidebar::visibleRow(m_order, 0, i, kButtonNone);
+        if (row < 0) continue;
         m_leftButtons[i]->setRect({kSidebarMarginX,
-                                   startY + static_cast<float>(i) *
+                                    startY + static_cast<float>(row) *
                                        (kSidebarButtonSize + kSidebarColumnGap),
                                    kSidebarButtonSize, kSidebarButtonSize});
     }
     for (std::size_t i = 0; i < m_rightButtons.size(); ++i) {
+        const int row = switchu::sidebar::visibleRow(m_order, 1, i, kButtonNone);
+        if (row < 0) continue;
         m_rightButtons[i]->setRect({rightX,
-                                    startY + static_cast<float>(i) *
+                                    startY + static_cast<float>(row) *
                                         (kSidebarButtonSize + kSidebarColumnGap),
                                     kSidebarButtonSize, kSidebarButtonSize});
     }
@@ -221,7 +227,7 @@ void SidebarManager::setDynamicLineProfileTarget(nxui::Widget* profile) {
 void SidebarManager::reloadAssets(nxui::GpuDevice& gpu, nxui::Renderer& ren,
                                   const std::string& assetsBase,
                                   const std::string& customIconsBase) {
-    if (m_leftButtons.empty() || m_rightButtons.empty())
+    if (!switchu::sidebar::needsAssets(m_leftButtons.size(), m_rightButtons.size()))
         return;
 
     if (m_assetsLoaded

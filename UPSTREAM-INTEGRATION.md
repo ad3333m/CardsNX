@@ -68,7 +68,7 @@ Source: https://github.com/ad3333m/CardsNX/issues
 | 51 | Candidates #102/#103/#107; long Wi-Fi-on sleep and wake testing required. |
 | 43 | Base has 20 s delay and opt-in memory-pack guard; dmnt panic still requires logs and hardware repro. |
 | 38 | Mode mismatch: legacy migration #108 relevant; exact mode-selection failure unverified. |
-| 31 | L/R and sidebar customization request remains open; inspect current options and test mapping. |
+| 31 | Base already supports L/R actions and repeated None slots. Fixed missing icons with one empty column and preserved exact row positions after compact layout changes. Added exhaustive host test of all 1,024 visibility patterns; hardware focus/settings access still needs verification. |
 | 20 | HOME return crash: #107/#81/#83 candidates; old firmware/AMS needs repro. |
 | 19 | Black screen in CardsNX: safe-start exists in base; still needs start.log and hardware repro. |
 | 18 | Base includes manual clock IPC and gallery with videos; test clock persistence and video playback. |

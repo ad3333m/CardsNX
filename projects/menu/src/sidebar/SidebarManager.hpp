@@ -98,6 +98,7 @@ private:
                           const std::string& webpPath, AppletButton* button,
                           nxui::Texture* staticIcon);
 
+    Order m_order = kDefaultOrder;
     std::vector<nxui::Texture> m_icons;
     std::array<AppletButton*, kButtonCount> m_byId{};
     std::vector<std::shared_ptr<AppletButton>> m_leftButtons;
