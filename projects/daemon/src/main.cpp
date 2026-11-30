@@ -51,6 +51,7 @@ static bool g_nssuReady = false;
 static bool g_avmReady = false;
 static bool g_psmReady = false;
 static std::atomic<bool> g_sleepInProgress{false};
+static uint64_t g_sleepStartedAt = 0;
 // After a wake straight back into the game, HOME getting the foreground before
 // this tick gives it back to the game (lock_screen::returnFocusToApp).
 static uint64_t g_wakeRefocusUntil = 0;
@@ -1116,6 +1117,7 @@ static void startSleepSequence(const char* source) {
         daemon::lifecycle::State::Suspended);
     diag::stage.store(nullptr);
     g_sleepInProgress = true;
+    g_sleepStartedAt = armGetSystemTick();
     stopHomebrewPlayClock();
     switchu::FileLog::log("[power] sleep requested source=%s", source);
     noteSleep('S');
@@ -1403,6 +1405,29 @@ static void finishSleepSequence() {
         }
     }
     openMenuFromHome("wake");
+}
+
+// A wake can come without its message (CardsNX#51: after a couple of hours asleep with Wi-Fi on).
+// HOME then stays asleep with the screen on but black until a restart, and the power button does
+// nothing because a sleep is still "in progress". While asleep this loop runs every 5 s only when
+// the console is (half) awake; the panel's backlight is off in a background wake and on in a real
+// one. Seen on twice in a row, well after the sleep started: it's a real wake, finish it here.
+// (Docked the panel stays off: HOME pressed, msg 20, already ends the sleep there.)
+static void checkMissedWake() {
+    static int seenOn = 0;
+    if (!g_sleepInProgress) { seenOn = 0; return; }
+    if (armGetSystemTick() - g_sleepStartedAt < armNsToTicks(15'000'000'000ULL)) return;
+    bool on = false;
+    if (R_SUCCEEDED(lblInitialize())) {
+        LblBacklightSwitchStatus st{};
+        on = R_SUCCEEDED(lblGetBacklightSwitchStatus(&st)) && st == LblBacklightSwitchStatus_Enabled;
+        lblExit();
+    }
+    seenOn = on ? seenOn + 1 : 0;
+    if (seenOn < 2) return;
+    seenOn = 0;
+    switchu::FileLog::log("[power] wake without its message (screen on), waking HOME");
+    finishSleepSequence();
 }
 
 static bool handleAppletMessages() {
@@ -3434,6 +3459,7 @@ int main(int argc, char* argv[]) {
 
     while (g_running.load()) {
         if (!g_sleepInProgress) g_bootTimeSynced = switchu::timebudget::syncBootTime();
+        checkMissedWake();
         if (g_sleepInProgress) diag::stage.store(nullptr);
         else {
             diag::stage.store("daemon main loop");
