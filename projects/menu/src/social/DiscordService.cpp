@@ -524,9 +524,11 @@ std::string DiscordService::qrUrl() const {
     return m_auth ? m_auth->Get().qrUrl : std::string();
 }
 
-std::string DiscordService::qrStatus() const {
+std::string DiscordService::qrStatus(bool* failed) const {
+    if (failed) *failed = false;
     if (!m_auth) return {};
     const RemoteAuth::Snapshot s = m_auth->Get();
+    if (failed) *failed = s.phase == RemoteAuth::Phase::Failed;
     switch (s.phase) {
         case RemoteAuth::Phase::Preparing: return "Getting a code...";
         case RemoteAuth::Phase::ShowQr:    return "Scan this with the Discord mobile app: Settings > Scan QR Code.";

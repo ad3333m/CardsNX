@@ -1418,9 +1418,24 @@ void DiscordPanel::drawChat(nxui::Renderer& ren, const nxui::Rect& area, float a
 
 void DiscordPanel::drawQrView(nxui::Renderer& ren, const nxui::Rect& area, float a) {
     auto& i18n = nxui::I18n::instance();
-    const std::string url = m_service->qrUrl();
+    bool failed = false;
+    const std::string status = m_service->qrStatus(&failed);
+    const std::string url = failed ? std::string{} : m_service->qrUrl();
     const float side = 250.f;
     const nxui::Rect box{area.x + (kPanelW - side) * 0.5f, area.y + 28.f, side, side};
+    if (failed) {
+        ren.drawRoundedRect(box, bgSecondary(a), 10.f);
+        float ty = box.y + 24.f;
+        for (const auto& line : wrap(m_smallFont, status, side - 28.f, 0.76f, 7)) {
+            ren.drawText(line, {box.x + (side - m_smallFont->measure(line).x * 0.76f) * 0.5f, ty},
+                         m_smallFont, textHeader(a), 0.76f);
+            ty += 23.f;
+        }
+        const std::string again = i18n.tr("discord.qr_again", "Press A for a new code");
+        ren.drawText(again, {box.x + (side - m_smallFont->measure(again).x * 0.76f) * 0.5f, box.y + side - 36.f},
+                     m_smallFont, textMuted(a), 0.76f);
+        return;
+    }
     drawQr(ren, url, box, a);
     if (url.empty()) {
         const std::string wait = i18n.tr("discord.qr_wait", "Getting a code...");
@@ -1435,7 +1450,7 @@ void DiscordPanel::drawQrView(nxui::Renderer& ren, const nxui::Rect& area, float
         y += 25.f;
     }
     y += 8.f;
-    for (const auto& line : wrap(m_smallFont, m_service->qrStatus(), kPanelW - 48.f, 0.76f, 4)) {
+    for (const auto& line : wrap(m_smallFont, status, kPanelW - 48.f, 0.76f, 4)) {
         ren.drawText(line, {area.x + (kPanelW - m_smallFont->measure(line).x * 0.76f) * 0.5f, y}, m_smallFont,
                      textMuted(a), 0.76f);
         y += 22.f;

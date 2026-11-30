@@ -103,7 +103,7 @@ public:
     // OAuth2 access tokens and bot tokens are not supported here.
     void signInWithUserToken(const std::string& token);
     std::string qrUrl() const;      // empty until the code is ready
-    std::string qrStatus() const;   // what the phone did so far
+    std::string qrStatus(bool* failed = nullptr) const;   // status and failure from one snapshot
 
     std::vector<Dm> dms(size_t max = 30) const;
     int dmMentions() const;

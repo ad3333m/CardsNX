@@ -154,7 +154,13 @@ void RemoteAuth::Run() {
             // Show "cancelled" briefly, then a new code.
             for (int i = 0; i < 30 && !stop_; i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
-        if (++failures > 20) break;
+        if (++failures > 20) {
+            std::lock_guard<std::mutex> lk(mu_);
+            snap_.phase = Phase::Failed;
+            snap_.qrUrl.clear();
+            snap_.error = "Could not refresh the QR code. Press A to try again.";
+            break;
+        }
         std::lock_guard<std::mutex> lk(mu_);
         snap_ = Snapshot{};
         snap_.phase = Phase::Preparing;
@@ -256,8 +262,17 @@ bool RemoteAuth::Session(Key& key) {
                     LOG("remote auth: logged in as %s", snap_.username.c_str());
                 } else {
                     snap_.phase = Phase::Failed;
-                    snap_.error = r.Ok() ? "Discord sent an unreadable token." : Api::ErrorText(r);
-                    LOG("remote auth: ticket exchange failed: HTTP %ld %s", r.status, r.body.substr(0, 200).c_str());
+                    snap_.qrUrl.clear();
+                    if (r.Ok()) {
+                        snap_.error = "Discord sent an unreadable token.";
+                    } else {
+                        auto doc = J::Parse(r.body);
+                        snap_.error = doc && J::Get(J::Root(doc), "captcha_key")
+                            ? "Discord requested a CAPTCHA. Complete sign-in in the official Discord app, or try QR sign-in again later."
+                            : Api::ErrorText(r);
+                    }
+                    // Never log authentication response bodies (they may contain sensitive data).
+                    LOG("remote auth: ticket exchange failed: HTTP %ld", r.status);
                 }
                 ws.Close();
                 return false;

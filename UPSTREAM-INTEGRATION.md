@@ -9,7 +9,7 @@ Sources: https://github.com/ad3333m/CardsNX/pulls
 | PR | Integration disposition |
 |---|---|
 | 111 | Already present: music search, reliability and memory fix. |
-| 109 | Deferred: large grid/input redesign overlaps eight of twelve files already modified; needs separate three-way reconciliation and UI testing. |
+| 109 | Partial: QR failure UI and CAPTCHA diagnostics adapted, exhausted refreshes become retryable and auth response bodies are no longer logged. Grid/input redesign remains deferred for three-way reconciliation and UI testing. |
 | 108 | Integrated: legacy update ZIP and folder merge. |
 | 107 | Integrated: application focus after wake. |
 | 105 | Integrated: SteamGridDB error classification and TLS roots retry. |
@@ -76,7 +76,7 @@ Source: https://github.com/ad3333m/CardsNX/issues
 | 16 | Candidate via #88; test real AirPods and other BT audio. |
 | 15 | NRO black screen: deterministic host selection candidate; test applet/full RAM and collect logs. |
 | 14 | CardsNX hide card existed; #92 extends equivalent behavior to Wii U look. |
-| 13 | #91 forwarder title art and #85 Discord cache; CAPTCHA must use supported sign-in, no bypass. Order reset still needs repro. |
+| 13 | #91 forwarder title art, #85 Discord cache and partial #109 QR failure/retry UI; CAPTCHA must use supported sign-in, no bypass. Order reset and real QR failure still need repro. |
 | 12 | #81/#83/#84 optimize rendering/loading; measure cold and cached art. |
 | 10 | Base already has Card/Title/Background picture selectors and custom image gallery; verify local file selection. |
 | 9 | Base already implements custom named collections; test creation/reordering/persistence. |
