@@ -1,4 +1,4 @@
-#include <nxui/core/InputPolicy.hpp>
+#include "../lib/nxui/include/nxui/core/InputPolicy.hpp"
 #include <cassert>
 int main() {
     using namespace nxui::input_policy;
