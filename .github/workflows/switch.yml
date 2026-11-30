@@ -44,7 +44,7 @@ jobs:
       - name: Install system dependencies
         run: |
           apt-get update
-          apt-get -y install curl gcc g++ zip unzip zstd cmake python3 libcurl4-openssl-dev
+          apt-get -y install curl gcc g++ zip unzip zstd cmake python3 libcurl4-openssl-dev nlohmann-json3-dev
 
       - name: Set xmake env
         run: echo "XMAKE_GLOBALDIR=${{ runner.workspace }}/xmake-global" >> "$GITHUB_ENV"
@@ -150,7 +150,7 @@ jobs:
       - name: Install system dependencies
         run: |
           apt-get update
-          apt-get -y install curl gcc g++ zip unzip zstd cmake python3 libcurl4-openssl-dev
+          apt-get -y install curl gcc g++ zip unzip zstd cmake python3 libcurl4-openssl-dev nlohmann-json3-dev
 
       - name: Test the achievement pack reader
         run: |
@@ -162,6 +162,8 @@ jobs:
           /tmp/audio_retry_test
           g++ -std=c++20 -Wall -Wextra tools/test_youtube_search.cpp -o /tmp/youtube_search_test
           /tmp/youtube_search_test
+          g++ -std=c++20 -Wall -Wextra tools/test_web_search_sax.cpp -o /tmp/web_search_test
+          /tmp/web_search_test
 
       - name: Set xmake env
         run: echo "XMAKE_GLOBALDIR=${{ runner.workspace }}/xmake-global" >> "$GITHUB_ENV"
