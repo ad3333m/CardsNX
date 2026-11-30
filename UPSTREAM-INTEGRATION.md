@@ -9,7 +9,7 @@ Sources: https://github.com/ad3333m/CardsNX/pulls
 | PR | Integration disposition |
 |---|---|
 | 111 | Already present: music search, reliability and memory fix. |
-| 109 | Partial: QR failure UI and diagnostics, plus transactional settings loading, last-good backup recovery and blocked saves after unreadable files. Grid/input redesign remains deferred for three-way reconciliation and UI testing. |
+| 109 | Partial: QR failure UI, transactional settings recovery, per-controller input and sideways Joy-Con remapping (with host tests for edge aggregation and rotation). Grid/reordering redesign still requires reconciliation; physical controller pairing and layout unverified. |
 | 108 | Integrated: legacy update ZIP and folder merge. |
 | 107 | Integrated: application focus after wake. |
 | 105 | Integrated: SteamGridDB error classification and TLS roots retry. |
@@ -81,7 +81,7 @@ Source: https://github.com/ad3333m/CardsNX/issues
 | 10 | Base already has Card/Title/Background picture selectors and custom image gallery; verify local file selection. |
 | 9 | Base already implements custom named collections; test creation/reordering/persistence. |
 | 7 | Album gallery exists; missing console/SD photos require service and storage repro. |
-| 1 | Multiple controllers: #109's sideways Joy-Con/input changes deferred. Needs real two-controller test. |
+| 1 | Multiple controllers: #109's sideways Joy-Con/input changes deferred. Needs real two-controller test. | Per-controller input and sideways mapping integrated as a candidate; hardware reproduction required.
 
 ## Validation gates
 
