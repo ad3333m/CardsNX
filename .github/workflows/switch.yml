@@ -247,6 +247,15 @@ jobs:
           test -s dist/frontend/switch/CardsNX/bin/cardsnx.nro
           cd dist/frontend && zip -r "$GITHUB_WORKSPACE/out/HomeNX-full.zip" atmosphere switch
           zip -r "$GITHUB_WORKSPACE/out/HomeNX-frontend.zip" atmosphere switch             -x 'switch/CardsNX/sounds/*' 'switch/CardsNX/espeak-ng-data/*' 'switch/CardsNX/bin/sphaira.nro'
+          # Updaters from before the folder move (build 212 and older) want HOME under
+          # switch/SwitchU/ or refuse the zip (CardsNX#104): a copy there for them.
+          # The new daemon's first start merges switch/SwitchU into switch/CardsNX
+          # without replacing anything, then removes it.
+          compat="$(mktemp -d)"
+          mkdir -p "$compat/switch/SwitchU/bin/menu"
+          cp switch/CardsNX/bin/menu/main switch/CardsNX/bin/menu/main.npdm "$compat/switch/SwitchU/bin/menu/"
+          (cd "$compat" && zip -r "$GITHUB_WORKSPACE/out/HomeNX-frontend.zip" switch)
+          "$GITHUB_WORKSPACE/tools/check_update_zip.sh" "$GITHUB_WORKSPACE/out/HomeNX-frontend.zip"
 
       - uses: actions/upload-artifact@v4
         with:
