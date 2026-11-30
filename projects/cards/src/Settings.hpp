@@ -128,6 +128,10 @@ struct Settings {
         if (loaded.readFile(kPath, &text)) {
             loaded.readable = true;
             *this = std::move(loaded);
+            // The primary has been fully validated; a leftover rollback
+            // copy from a successful FAT rename is no longer needed.
+            std::error_code ec;
+            std::filesystem::remove(std::string(kPath) + ".previous", ec);
             writeLater(kBackup, std::move(text));
             return;
         }

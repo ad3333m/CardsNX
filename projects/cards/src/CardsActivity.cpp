@@ -1670,11 +1670,27 @@ void CardsActivity::worker(int index) {
         }
         if (decodeLock.owns_lock()) decodeLock.unlock();
         std::unique_lock<std::mutex> lk(m_mu);
-        m_cv.wait(lk, [this]() {
+        const auto room = [this]() {
             std::size_t bytes = 0;
             for (const auto& d : m_done) bytes += d.rgba.capacity() + d.small.capacity();
-            return m_quit || (m_done.size() < 6 && bytes < (12u << 20));
-        });
+            return m_done.size() < 6 && bytes < (12u << 20);
+        };
+        // A producer can be blocked here for the entire console sleep if
+        // the renderer has stopped consuming images. Drop its network
+        // connections even while waiting, without discarding the result.
+        while (!m_quit) {
+            const bool sleeping = m_workersAsleep.load();
+            if (connections.shouldDrop(sleeping)) {
+                lk.unlock();
+                threadDone();
+                lk.lock();
+                continue;
+            }
+            if (room()) break;
+            m_cv.wait(lk, [&]() {
+                return m_quit || room() || m_workersAsleep.load() != sleeping;
+            });
+        }
         if (m_quit) break;
         m_done.push_back(std::move(done));
     }

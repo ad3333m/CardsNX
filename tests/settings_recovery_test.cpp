@@ -46,6 +46,12 @@ int main() {
     std::ofstream(std::string(Settings::kPath) + ".previous") << R"({"musicVolume":41})";
     Settings interrupted; interrupted.load();
     assert(interrupted.readable && interrupted.musicVolume == 41);
+    // If both copies survived a successful replacement, the valid primary
+    // takes precedence and the stale rollback no longer blocks FAT writes.
+    std::ofstream(Settings::kPath) << R"({"musicVolume":52})";
+    Settings committed; committed.load();
+    assert(committed.readable && committed.musicVolume == 52);
+    assert(!fs::exists(std::string(Settings::kPath) + ".previous"));
     fs::current_path(original);
     fs::remove_all(dir);
 }

@@ -83,6 +83,12 @@ Source: https://github.com/ad3333m/CardsNX/issues
 | 7 | Album gallery exists; missing console/SD photos require service and storage repro. |
 | 1 | Per-controller input and sideways Joy-Con mapping from #109 integrated as a candidate; real two-controller pairing and navigation tests required. |
 
+## Follow-up audit
+
+- CI #46469597091 passed both frontend and NRO builds at 2889e3e.
+- Subsequent audit: atomic shutdown flag, generation-aware wake, shared queue notifications, close connections while artwork producers are blocked during sleep, guarded companion settings consumption, checked file replacement with rollback and PCM reopen/playback error handling. New tests cover failed renames, interrupted settings replacement and PCM reopen.
+- Device pausing (#82) remains deferred: the native PCM callback must keep running until a verified wake/ownership contract is in place; no hardware audio claims.
+
 ## Validation gates
 
 - Build the exact integration branch, including all original music tests plus host selection, wake, network, SteamGridDB, TLS and old-update tests.
