@@ -2,7 +2,7 @@ name: Build HomeNX
 
 on:
   push:
-    branches: [master]
+    branches: [master, youtube-extended]
   workflow_dispatch:
 
 env:
@@ -156,6 +156,8 @@ jobs:
         run: |
           g++ -std=c++20 -I projects/common/include tools/test_achievement_packs.cpp -o /tmp/packs_test
           /tmp/packs_test
+          g++ -std=c++20 -Wall -Wextra tools/test_youtube_extended.cpp -o /tmp/youtube_extended_test
+          /tmp/youtube_extended_test
 
       - name: Set xmake env
         run: echo "XMAKE_GLOBALDIR=${{ runner.workspace }}/xmake-global" >> "$GITHUB_ENV"

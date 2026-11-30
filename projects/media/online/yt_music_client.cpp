@@ -1448,6 +1448,74 @@ bool YtMusicClient::searchTracks(const std::string& query,
   }
 }
 
+bool YtMusicClient::searchYoutubeVideos(const std::string& query,
+                                           std::vector<YtTrack>& outTracks, size_t limit) {
+  if (query.find_first_not_of(" \t\r\n") == std::string::npos || limit == 0) return false;
+  // Reuse the existing bounded, cancellable HTTPS transport. No account or API key.
+  const json payload = {
+      {"context", {{"client", {{"clientName", "WEB"},
+        {"clientVersion", "2.20241126.01.00"}, {"hl", "es"}, {"gl", "UY"}}}}},
+      {"query", query}
+  };
+  const auto response = postInnerTube("search", payload.dump(), "https://www.youtube.com");
+  if (response.empty()) return false;
+  try {
+    const auto root = json::parse(response);
+    auto readText = [](const json& value) {
+      if (!value.is_object()) return std::string{};
+      if (value.contains("simpleText") && value["simpleText"].is_string())
+        return value["simpleText"].get<std::string>();
+      std::string text;
+      if (value.contains("runs") && value["runs"].is_array()) {
+        for (const auto& run : value["runs"])
+          if (run.is_object() && run.contains("text") && run["text"].is_string())
+            text += run["text"].get<std::string>();
+      }
+      return text;
+    };
+    std::function<void(const json&, unsigned)> walk;
+    walk = [&](const json& node, unsigned depth) {
+      if (outTracks.size() >= limit || depth > 32) return;
+      if (node.is_object()) {
+        if (node.contains("videoRenderer") && node["videoRenderer"].is_object()) {
+          const auto& v = node["videoRenderer"];
+          YtTrack track;
+          track.id = v.value("videoId", "");
+          if (track.id.size() != 11 || track.id.find_first_not_of(
+              "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != std::string::npos) return;
+          track.title = readText(v.value("title", json::object()));
+          track.artist = readText(v.value("ownerText", json::object()));
+          if (track.artist.empty()) track.artist = readText(v.value("shortBylineText", json::object()));
+          track.durationStr = readText(v.value("lengthText", json::object()));
+          // Skip live/upcoming entries; existing engine expects finite audio.
+          if (track.title.empty() || track.durationStr.empty()) return;
+          track.durationMs = parseDurationToMs(track.durationStr);
+          if (track.durationMs == 0) return;
+          track.imageUrl = "https://i.ytimg.com/vi/" + track.id + "/default.jpg";
+          for (const auto& existing : outTracks) if (existing.id == track.id) return;
+          outTracks.push_back(std::move(track));
+          return;
+        }
+        for (auto it = node.begin(); it != node.end(); ++it) {
+          if (outTracks.size() >= limit) break;
+          if (it.key() != "trackingParams") walk(it.value(), depth + 1);
+        }
+      } else if (node.is_array()) {
+        for (const auto& child : node) {
+          if (outTracks.size() >= limit) break;
+          walk(child, depth + 1);
+        }
+      }
+    };
+    walk(root, 0);
+    nxlog::pushf("searchYoutubeVideos: parsed %zu results", outTracks.size());
+    return !outTracks.empty();
+  } catch (const std::exception& e) {
+    nxlog::pushf("searchYoutubeVideos parse error: %s", e.what());
+    return false;
+  }
+}
+
 bool YtMusicClient::getHomeFeed(std::vector<YtShelf>& outShelves,
                                 std::string& outContinuationToken,
                                 const std::string& continuationToken) {
