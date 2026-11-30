@@ -532,7 +532,26 @@ bool YtMusicClient::resolveAudioStream(const std::string& videoId, AudioStreamUr
     return false;
   }
 
-  auto attemptResolve = [this, &videoId, &outStream]() -> bool {
+  // Long DJ sets may have a high-bitrate stream larger than the existing
+  // transfer limit. Try another offered audio format instead of rejecting it
+  // later in the player. Do not increase the memory/transfer budget.
+  auto fitsAudioBudget = [](const json& fmt) {
+    try {
+      if (fmt.contains("contentLength") && fmt["contentLength"].is_string()) {
+        const auto bytes = std::stoull(fmt["contentLength"].get<std::string>());
+        if (bytes != 0) return bytes <= switube::native::maxAudioBytes;
+      }
+      if (fmt.contains("approxDurationMs") && fmt["approxDurationMs"].is_string()) {
+        const auto ms = std::stoull(fmt["approxDurationMs"].get<std::string>());
+        const auto bitrate = fmt.value("bitrate", 0);
+        if (ms && bitrate > 0)
+          return static_cast<long double>(ms) * bitrate / 8000.0L <= switube::native::maxAudioBytes;
+      }
+    } catch (...) { return false; }
+    // Unknown length: the transfer layer still enforces the original cap.
+    return true;
+  };
+  auto attemptResolve = [this, &videoId, &outStream, &fitsAudioBudget]() -> bool {
     ensureVisitorData();
 
     json clientObj = {
@@ -581,7 +600,7 @@ bool YtMusicClient::resolveAudioStream(const std::string& videoId, AudioStreamUr
 
       // Prioridad 1: Opus (itag 251)
       for (const auto& fmt : formats) {
-        if (fmt.contains("mimeType") && fmt.contains("url")) {
+        if (fmt.contains("mimeType") && fmt.contains("url") && fitsAudioBudget(fmt)) {
           std::string mime = fmt["mimeType"];
           if (mime.find("audio/webm; codecs=\"opus\"") != std::string::npos) {
             outStream.url = fmt["url"];
@@ -607,7 +626,7 @@ bool YtMusicClient::resolveAudioStream(const std::string& videoId, AudioStreamUr
 
       // Prioridad 2: AAC (itag 140 - mp4a)
       for (const auto& fmt : formats) {
-        if (fmt.contains("mimeType") && fmt.contains("url")) {
+        if (fmt.contains("mimeType") && fmt.contains("url") && fitsAudioBudget(fmt)) {
           std::string mime = fmt["mimeType"];
           if (mime.find("audio/mp4; codecs=\"mp4a") != std::string::npos) {
             outStream.url = fmt["url"];
@@ -642,7 +661,7 @@ bool YtMusicClient::resolveAudioStream(const std::string& videoId, AudioStreamUr
   if (attemptResolve()) return true;
 
   // Si VisionOS falló, probar con cliente ANDROID_VR
-  auto attemptAndroidVr = [this, &videoId, &outStream]() -> bool {
+  auto attemptAndroidVr = [this, &videoId, &outStream, &fitsAudioBudget]() -> bool {
     json clientObj = {
         {"clientName", "ANDROID_VR"},
         {"clientVersion", "1.61.48"},
@@ -669,7 +688,7 @@ bool YtMusicClient::resolveAudioStream(const std::string& videoId, AudioStreamUr
       if (!j.contains("streamingData")) return false;
       const auto& formats = j["streamingData"]["adaptiveFormats"];
       for (const auto& fmt : formats) {
-        if (fmt.contains("mimeType") && fmt.contains("url")) {
+        if (fmt.contains("mimeType") && fmt.contains("url") && fitsAudioBudget(fmt)) {
           std::string mime = fmt["mimeType"];
           if (mime.find("audio/webm; codecs=\"opus\"") != std::string::npos ||
               mime.find("audio/mp4; codecs=\"mp4a") != std::string::npos) {
