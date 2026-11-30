@@ -12,8 +12,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: release
-  cancel-in-progress: false
+  group: ${{ github.ref == 'refs/heads/integration/all-fixes' && 'integration-all-fixes' || 'release' }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/integration/all-fixes' }}
 
 jobs:
   nro:
@@ -164,6 +164,10 @@ jobs:
           /tmp/youtube_search_test
           g++ -std=c++20 -Wall -Wextra tools/test_web_search_sax.cpp -o /tmp/web_search_test
           /tmp/web_search_test
+          for test in lock_screen_wake sleep_network steamgriddb_status tls_roots_retry update_from_old_build host_selection; do
+            g++ -std=c++20 -Wall -Wextra -Iprojects/common/include -Iprojects/cards/src "tests/${test}_test.cpp" -o "/tmp/${test}_test"
+            "/tmp/${test}_test"
+          done
 
       - name: Set xmake env
         run: echo "XMAKE_GLOBALDIR=${{ runner.workspace }}/xmake-global" >> "$GITHUB_ENV"

@@ -13,6 +13,7 @@
 #include <nxui/core/ThreadPool.hpp>
 #include <nxui/third_party/stb/stb_image.h>
 #include <switchu/find_controllers.hpp>
+#include "HostSelection.hpp"
 #include <switchu/sleep_network_policy.hpp>
 #include <switchu/steamgriddb_status.hpp>
 #include <nxui/widgets/Widget.hpp>
@@ -3251,13 +3252,16 @@ std::uint64_t CardsActivity::hostTitleId() const {
     using namespace switchu::ns;
     // An official game (0100...) first; a patched app (0500...) only when there's none.
     // (Build 165 borrowed an NRO forwarder moved onto Games: no homebrew opened.)
-    for (const bool official : {true, false})
-        for (const Game& g : m_pages[kGames])
-            if (g.id && !isRunning(g.id) && g.path.empty() && !g.homebrew // apps moved onto Games aren't games to borrow
-                && (!official || (g.id >> 56) == 0x01)
-                && (g.flags == 0 || ((g.flags & AppViewFlag_CanLaunch) && !(g.flags & AppViewFlag_IsGameCard))))
-                return g.id;
-    return 0;
+    HostCandidate best;
+    // Search the canonical pages, not their current display ordering.
+    for (int p = 0; p < kPageCount; ++p)
+        for (const Game& g : m_pages[p]) {
+            if (!g.id || isRunning(g.id) || !g.path.empty() || !g.action.empty() || g.homebrew) continue;
+            if (g.flags && (!(g.flags & AppViewFlag_CanLaunch) || (g.flags & AppViewFlag_IsGameCard))) continue;
+            const HostCandidate next{g.id, (g.id >> 56) == 0x01, g.flags != 0};
+            if (preferHost(next, best)) best = next;
+        }
+    return best.id;
 }
 
 AccountUid CardsActivity::launchUid() const {
@@ -9480,7 +9484,7 @@ void CardsActivity::drawTask(nxui::Renderer& r) {
         if (md) softSurface(r, b, b.height * 0.5f, m_m3.primaryC, a);
         else r.drawRoundedRect(b, accent(a), 18.f);
         textMid(r, m_fPill, v.button, b.x + (b.width - measured(m_fPill, v.button).x) * 0.5f, b.y + b.height * 0.5f,
-                (md ? m_m3.onPrimaryC : kWhite).withAlpha(a));
+                md ? m_m3.onPrimaryC.withAlpha(a) : onAccent(a));
     }
     const char* back = m_task == Task::Pairing ? "Stop" : "Back";
     const float hintX = box.x + box.width - 30.f, hintY = box.y + box.height - 52.f;
@@ -10996,10 +11000,23 @@ void CardsActivity::onUpdate(float dt) {
                 }
                 if (haveTotals && st.perUser) {
                     const auto t = totals.find(id);
-                    s.seconds = t != totals.end() ? t->second.seconds : 0;
-                    s.launches = t != totals.end() ? t->second.launches : 0;
+                    // An absent event-log entry is not proof of zero playtime.
+                    // Preserve PDM's statistics (especially installed forwarders).
+                    if (t != totals.end()) {
+                        s.seconds = t->second.seconds;
+                        s.launches = t->second.launches;
+                    }
                 }
-                if (!s.seconds && !s.last) fromLog(s); // (nothing in the console's log)
+                if (!s.seconds || !s.last) {
+                    // Fill missing fields without erasing valid PDM metadata.
+                    PlayStat loggedStat;
+                    loggedStat.id = id;
+                    if (fromLog(loggedStat)) {
+                        if (!s.seconds) s.seconds = loggedStat.seconds;
+                        if (!s.launches) s.launches = loggedStat.launches;
+                        if (!s.last) s.last = loggedStat.last;
+                    }
+                }
                 out.push_back(s);
             }
             threadDone();

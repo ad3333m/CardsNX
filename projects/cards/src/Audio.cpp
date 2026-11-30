@@ -36,6 +36,7 @@ std::mutex g_vizMu;
 std::array<std::array<float, Audio::kBands>, kSlices> g_viz{};
 int g_vizCount = 0;
 unsigned long long g_vizTick = 0;
+std::atomic<unsigned long long> g_vizWantedTick{0};
 
 void fft(std::vector<std::complex<float>>& a) { // in place, radix 2
     const size_t n = a.size();
@@ -64,6 +65,13 @@ void onMixed(void*, Uint8* stream, int len) {
 #ifdef HOMENX_NATIVE_YOUTUBE
     switube::native::pcm::mix(reinterpret_cast<Sint16*>(stream), len / (2 * sizeof(Sint16)));
 #endif
+    // #79: skip unused FFT work, but always mix native streaming PCM above.
+    const auto wanted = g_vizWantedTick.load(std::memory_order_relaxed);
+    if (!wanted || armGetSystemTick() - wanted > armNsToTicks(500'000'000ULL)) {
+        std::lock_guard<std::mutex> lk(g_vizMu);
+        g_vizCount = 0;
+        return;
+    }
     static std::vector<std::complex<float>> buf(kFft);
     static std::vector<float> window;
     static std::array<int, Audio::kBands + 1> edges{};
@@ -454,6 +462,7 @@ void Audio::togglePause() {
 }
 
 void Audio::spectrum(float* out) const {
+    g_vizWantedTick.store(armGetSystemTick(), std::memory_order_relaxed);
     std::lock_guard<std::mutex> lk(g_vizMu);
     if (!m_open || g_vizCount == 0) {
         std::fill(out, out + kBands, 0.f);
