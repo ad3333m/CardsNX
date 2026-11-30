@@ -9,6 +9,9 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_ttf.h>
 
+#include <nlohmann/json.hpp>
+#include <fstream>
+#include <string>
 #include <memory>
 
 extern "C" {
@@ -38,6 +41,16 @@ int main(int, char**) {
     TTF_Init();
     nxui::Renderer::setShaderBasePath("romfs:/shaders/");
     nxui::I18n::instance().initialize("romfs:/i18n", "en-US");
+    {
+        // Prefer the migrated configuration, with the legacy location as fallback.
+        std::ifstream in("sdmc:/config/CardsNX/settings.json");
+        if (!in) { in.clear(); in.open("sdmc:/config/SwitchU/settings.json"); }
+        const auto j = nlohmann::json::parse(in, nullptr, false);
+        if (j.is_object() && j.contains("uiLanguageOverride") && j["uiLanguageOverride"].is_string()) {
+            const auto tag = j["uiLanguageOverride"].get<std::string>();
+            if (!tag.empty() && tag != "auto") nxui::I18n::instance().setLanguage(tag);
+        }
+    }
 
     nxui::Application application;
     application.setActivity(std::make_unique<switchu::manager::ManagerActivity>());

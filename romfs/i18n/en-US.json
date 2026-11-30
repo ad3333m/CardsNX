@@ -599,7 +599,6 @@
     "no_recent_game": "No recent game",
     "last_played": "Last played",
     "played_recently": "Played recently",
-    "recently_played": "Recently played",
     "no_playtime": "No recent playtime",
     "error_title": "Widget error",
     "save_error": "The widget change could not be saved.",
@@ -651,7 +650,8 @@
     "en-GB": "British English",
     "fr-CA": "French (Canada)",
     "es-419": "Spanish (Latin America)",
-    "pt-BR": "Brazilian Portuguese"
+    "pt-BR": "Brazilian Portuguese",
+    "tr-TR": "Turkish"
   },
   "error": {
     "title": "Cannot Launch",
