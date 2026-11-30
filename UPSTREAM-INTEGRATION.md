@@ -29,7 +29,7 @@ Sources: https://github.com/ad3333m/CardsNX/pulls
 | 82 | Deferred: pausing SDL_mixer while idle can stop the native PCM callback; needs an explicit activity/wake contract and hardware test. |
 | 81 | Integrated: boot and game return optimizations. |
 | 80 | Integrated: daemon scheduling and catalogue work. |
-| 79 | Partial: skip unused FFT after PCM mixing. Remaining worker/status/IPC scheduling changes conflict with newer network and settings code. |
+| 79 | Partial: PCM-safe FFT gating, event-first daemon IPC (with 1 s fallback), minute-aligned HomeNX clock and conditional artwork producer notifications. Remaining status/worker scheduling and deep-idle MTP/Nextendo policies need reconciliation with newer code. |
 | 78 | Integrated: local clock for achievements, reapplied on current source. |
 | 77 | Integrated: apply auto-sleep policy; current thermal and low-battery handling retained. |
 | 76 | Integrated: avoid global network teardown on request failure. |

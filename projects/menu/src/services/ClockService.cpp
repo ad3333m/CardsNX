@@ -25,7 +25,11 @@ CalendarSnapshot ClockService::refresh() {
         m_snapshot = next;
         m_valid = next.valid;
     }
-    return m_snapshot;
+    auto result = m_snapshot;
+    // Preserve the last good display, but report a failed fresh read so the
+    // widget retries promptly rather than waiting for the old minute boundary.
+    result.result = next.result;
+    return result;
 }
 
 } // namespace switchu::services

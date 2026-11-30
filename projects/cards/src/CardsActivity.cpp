@@ -1763,11 +1763,13 @@ void CardsActivity::wantArt() {
 
 void CardsActivity::takeArt() {
     std::vector<Done> done;
+    bool roomFreed = false;
     {
         std::lock_guard<std::mutex> lk(m_mu);
         const size_t n = std::min<size_t>(3, m_done.size()); // a few a frame (uploads don't wait any more)
         for (size_t i = 0; i < n; ++i) done.push_back(std::move(m_done[i]));
         m_done.erase(m_done.begin(), m_done.begin() + static_cast<std::ptrdiff_t>(n));
+        roomFreed = n != 0;
         if (m_playersFresh) {
             m_players = m_playersIn;
             m_playersFresh = false;
@@ -1794,7 +1796,7 @@ void CardsActivity::takeArt() {
             if (m_statusIn.temperature >= 0) m_temp = m_statusIn.temperature;
         }
     }
-    m_cv.notify_all();
+    if (roomFreed) m_cv.notify_all();
     const Game* cur = current();
     const std::uint64_t selected = cur ? cur->id : 0;
     const std::uint64_t until = armGetSystemTick() + armNsToTicks(4'000'000ULL);
@@ -1932,6 +1934,7 @@ void CardsActivity::forgetAllArt(bool files) {
         m_jobs.clear();
         m_done.clear();
     }
+    m_cv.notify_all(); // blocked producers now have room
     app().gpu().waitIdle(); // they may still be drawing
     if (files)
         for (auto& page : m_pages)
@@ -3272,6 +3275,7 @@ AccountUid CardsActivity::launchUid() const {
 }
 
 void CardsActivity::pumpDaemon() {
+    if (!nxui::Application::inDataMayBeWaiting()) return;
     AppletStorage st;
     while (R_SUCCEEDED(appletPopInteractiveInData(&st))) {
         switchu::smi::DaemonNotification n{};
