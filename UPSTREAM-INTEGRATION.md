@@ -9,7 +9,7 @@ Sources: https://github.com/ad3333m/CardsNX/pulls
 | PR | Integration disposition |
 |---|---|
 | 111 | Already present: music search, reliability and memory fix. |
-| 109 | Partial: QR failure UI, transactional settings recovery, per-controller input and sideways Joy-Con remapping (with host tests for edge aggregation and rotation). Grid/reordering redesign still requires reconciliation; physical controller pairing and layout unverified. |
+| 109 | Partial: QR failure UI, transactional settings recovery, per-controller input/sideways Joy-Con, opt-in forwarder placement and confirmed import of current or legacy HomeNX order. Grid rendering/reordering redesign still needs reconciliation with current GPU budget and cartridge presentation; hardware testing pending. |
 | 108 | Integrated: legacy update ZIP and folder merge. |
 | 107 | Integrated: application focus after wake. |
 | 105 | Integrated: SteamGridDB error classification and TLS roots retry. |

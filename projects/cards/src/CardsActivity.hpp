@@ -260,6 +260,7 @@ private:
     bool glassCard(const Game& g); // an app or a game without box art: its icon on glass
     void applyOrder(int page);
     void saveOrder(int page);
+    void openImportHomeOrder();
     void reloadGames();
     void invalidateGameCard(std::uint32_t error = 0);
     void updateGameCard(float dt);

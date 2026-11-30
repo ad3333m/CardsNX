@@ -1,5 +1,6 @@
 #include "switchu/build_number.hpp"
 #include "CardsActivity.hpp"
+#include "LibraryPlacement.hpp"
 #include <switchu/idle_worker_policy.hpp>
 #include "GameCardPresentation.hpp"
 #ifdef HOMENX_NATIVE_YOUTUBE
@@ -2217,6 +2218,41 @@ void CardsActivity::applyOrder(int page) {
     });
 }
 
+void CardsActivity::openImportHomeOrder() {
+    std::vector<std::uint64_t> ids;
+    // The current install moved from SwitchU to CardsNX; the old path is
+    // a fallback, not the authoritative layout in a migrated installation.
+    for (const char* path : {"sdmc:/config/CardsNX/layout.json", "sdmc:/config/SwitchU/layout.json"}) {
+        try {
+            std::ifstream file(path);
+            if (!file) continue;
+            nlohmann::json layout;
+            file >> layout;
+            ids = placement::layoutOrder(layout);
+            if (!ids.empty()) break;
+        } catch (...) {}
+    }
+    std::vector<std::string> order;
+    for (const auto id : ids) {
+        const auto& games = m_pages[kGames];
+        if (std::any_of(games.begin(), games.end(), [id](const Game& g) { return g.id == id; }))
+            order.push_back(idText(id));
+    }
+    if (order.empty()) {
+        say("No matching games in the HomeNX layout.");
+        return;
+    }
+    openMenu("Import HomeNX order?", {
+        action("Replace My Order", [this, order = std::move(order)]() {
+            m_settings.order[kGames] = order;
+            sortGames(3);
+            m_settings.save();
+            say("HomeNX order imported.");
+        }),
+        action("Cancel", []() {})
+    });
+}
+
 void CardsActivity::saveOrder(int page) {
     LibraryEdit edit(*this);
     auto& saved = page >= kPageCount ? m_settings.customPages[page - kPageCount].titles : m_settings.order[page];
@@ -2458,7 +2494,10 @@ void CardsActivity::splitMedia() {
     };
     // Moved by hand between Games and Homebrew first (+ > Move to ...); Media takes from Homebrew.
     for (auto it = games.begin(); it != games.end();) {
-        if (listed(m_settings.gamesOut, *it)) {
+        const bool forwarder = placement::forwarder(it->homebrew, !it->path.empty(), !it->action.empty());
+        if (listed(m_settings.gamesOut, *it) || (forwarder && !placement::forwarderOnGames(
+                m_settings.forwardersOnGames, listed(m_settings.gamesIn, *it),
+                listed(m_settings.gamesOut, *it), listed(m_settings.mediaIn, *it)))) {
             homebrew.push_back(std::move(*it));
             it = games.erase(it);
         } else {
@@ -2466,7 +2505,10 @@ void CardsActivity::splitMedia() {
         }
     }
     for (auto it = homebrew.begin(); it != homebrew.end();) {
-        if (listed(m_settings.gamesIn, *it)) {
+        const bool forwarder = placement::forwarder(it->homebrew, !it->path.empty(), !it->action.empty());
+        if ((forwarder && placement::forwarderOnGames(m_settings.forwardersOnGames,
+                listed(m_settings.gamesIn, *it), listed(m_settings.gamesOut, *it), listed(m_settings.mediaIn, *it)))
+            || (!forwarder && listed(m_settings.gamesIn, *it))) {
             games.push_back(std::move(*it));
             it = homebrew.erase(it);
         } else {
@@ -2513,7 +2555,8 @@ void CardsActivity::moveToPage(const Game& source, int to) {
         list->erase(std::remove(list->begin(), list->end(), key), list->end());
     const bool ownMedia = !g.path.empty() && mediaAppOf(g.name, g.path); // goes to Media by itself
     if (to == kGames && g.homebrew) m_settings.gamesIn.push_back(key);
-    if (to != kGames && !g.homebrew) m_settings.gamesOut.push_back(key);
+    if (to != kGames && (!g.homebrew || placement::forwarder(g.homebrew, !g.path.empty(), !g.action.empty())))
+        m_settings.gamesOut.push_back(key);
     if (to == kMedia && !ownMedia) m_settings.mediaIn.push_back(key);
     if (to == kHomebrew && ownMedia) m_settings.mediaOut.push_back(key);
     // Every game and app back where it was read, then placed again.
@@ -7906,6 +7949,13 @@ void CardsActivity::buildSettings() {
             sortGames(kSortCycle[(at + d + 4) % 4]);
             save();
         }, "My Order is how you arranged them (Plus > Move)"));
+    home.rows.push_back(action("Import HomeNX order", [this]() { openImportHomeOrder(); }));
+    home.rows.push_back(toggle("NRO forwarders with the games", [this]() { return m_settings.forwardersOnGames; },
+        [this, save]() {
+            m_settings.forwardersOnGames = !m_settings.forwardersOnGames;
+            save();
+            startListRefresh(true);
+        }, "Installed forwarders on the Games page; manual moves stay in effect"));
 #ifdef SWITCHU_MENU
     home.rows.push_back(toggle("Ask who's playing", [this]() { return m_settings.askUser; },
         [this, save]() { m_settings.askUser = !m_settings.askUser; save(); },

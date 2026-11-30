@@ -44,6 +44,7 @@ struct Settings {
     bool players = true;      // Nextendo's green dots
     bool motion = true;       // animations (off: things move straight to place)
     bool bgMotion = true;     // the background art drifts
+    bool forwardersOnGames = false; // opt-in: preserve the user's existing pages by default
     int startPage = 0;        // (old: the page order's first is where it opens now)
     std::vector<int> pageOrder = {0, 1, 2, 3}; // the pages in order: 0 games, 1 homebrew, 2 Nintendo, 3 media, then custom pages
     int lastPage = -1; // the custom page something was started from: back there afterwards
@@ -163,6 +164,7 @@ private:
             players = j.value("players", players);
             motion = j.value("motion", motion);
             bgMotion = j.value("bgMotion", bgMotion);
+            forwardersOnGames = j.value("forwardersOnGames", forwardersOnGames);
             startPage = j.value("startPage", startPage);
             pageOrder = j.value("pageOrder", pageOrder);
             customPages.clear();
@@ -251,6 +253,7 @@ public:
                             {"orderMedia", order[3]}};
         j["customPages"] = nlohmann::json::array();
         for (const auto& page : customPages) j["customPages"].push_back({{"name", page.name}, {"titles", page.titles}});
+        j["forwardersOnGames"] = forwardersOnGames;
         j["notificationCards"] = notificationCards;
         j["lastPage"] = lastPage;
         j["lockGameBanner"] = lockGameBanner;
