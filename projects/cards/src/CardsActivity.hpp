@@ -1004,7 +1004,7 @@ private:
     std::vector<Done> m_done;
     std::map<std::uint64_t, int> m_playersIn;
     bool m_playersFresh = false;
-    bool m_quit = false;
+    std::atomic<bool> m_quit{false};
     // The console sleeps (set under m_mu, then m_cv told): the workers stop
     // reading the bar's state and asking Nextendo, and only wait for jobs.
     std::atomic<bool> m_workersAsleep{false};

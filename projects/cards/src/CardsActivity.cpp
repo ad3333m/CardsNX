@@ -331,6 +331,8 @@ std::string setCompanion(bool on) { // (a new key the first time) the key
 // The companion app's changes to the settings: HOME's daemon leaves them in
 // config/CardsNX/companion_set.json. Taken into `s` (and saved), then the file goes; true if there were some.
 bool takePhoneSettings(Settings& s) {
+    // Do not consume companion changes when the recovered settings cannot be saved.
+    if (!s.readable) return false;
     constexpr const char* kPhone = "sdmc:/config/CardsNX/companion_set.json";
     const std::string taking = std::string(kPhone) + ".taking"; // (moved first: a change made meanwhile stays for next time)
     if (std::rename(kPhone, taking.c_str()) != 0) return false;
@@ -1474,7 +1476,7 @@ void CardsActivity::worker(int index) {
             const bool deep = m_deepIdleNow.load();
             const bool wanted = m_wantPlayers.load();
             const auto ready = [&]() {
-                return m_quit || !m_jobs.empty() || m_workersAsleep.load() != asleep;
+                return m_quit || !m_jobs.empty() || m_workersAsleep.load() != asleep || m_wakeGen != wakeGen;
             };
             if (asleep || index == 2) {
                 m_cv.wait(lk, ready);
@@ -1490,7 +1492,7 @@ void CardsActivity::worker(int index) {
             }
             if (m_quit) break;
             // Re-enter the loop to drop connections or refresh status on a sleep transition.
-            if (asleep != m_workersAsleep.load()) continue;
+            if (asleep != m_workersAsleep.load() || m_wakeGen != wakeGen) continue;
             if (!m_jobs.empty()) {
                 job = std::move(m_jobs.front());
                 m_jobs.pop_front();
@@ -2714,7 +2716,7 @@ void CardsActivity::leave(int index, float seconds, std::function<void()> then) 
                 std::lock_guard<std::mutex> lk(m_mu);
                 m_jobs.push_front({games()[(size_t)index], kLaunch, m_artGen});
             }
-            m_cv.notify_one();
+            m_cv.notify_all(); // shared CV also has producers waiting for room; wake eligible consumers
         }
     }
     m_leaveThen = std::move(then);
@@ -3621,7 +3623,7 @@ void CardsActivity::wantPanelIcon(const Game& g) {
         std::lock_guard<std::mutex> lk(m_mu);
         m_jobs.push_back({g, kIcon, m_artGen});
     }
-    m_cv.notify_one();
+    m_cv.notify_all(); // shared CV also has producers waiting for room; wake eligible consumers
 }
 
 // + > Rename: shown under that name everywhere (its real one still finds its pictures).
