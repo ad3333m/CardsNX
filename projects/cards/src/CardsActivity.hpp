@@ -68,6 +68,8 @@ public:
     // its own; the decorations (pulses, drifts) stand still in deep idle.
     bool wantsFullRate() const override;
     bool supportsDeepIdle() const override;
+    void onIdleDeep(bool deep) override;
+    void refreshStatusNow();
     nxui::Widget* focusRoot() override; // HomeNX's screens when one is open; else it reads the buttons itself
 
 private:
@@ -981,6 +983,7 @@ private:
     std::array<std::uint8_t, 6> m_btConnectAddr{};
     std::string m_btConnectName, m_btAudioName; // the one being connected; the one connected
     Mtp m_mtp; // Settings > Console > Connect to a computer: USB file transfer from HOME itself
+    Mtp::State m_mtpShown = Mtp::State::Off;
     std::uint64_t m_mtpWaitingTick = 0; // since when it has waited for a computer (0: it isn't waiting)
     std::uint64_t m_mtpSeenTick = 0;    // the frame updateMtp() last ran in
     void updateMtp();
@@ -1004,6 +1007,8 @@ private:
     // The console sleeps (set under m_mu, then m_cv told): the workers stop
     // reading the bar's state and asking Nextendo, and only wait for jobs.
     std::atomic<bool> m_workersAsleep{false};
+    std::atomic<bool> m_statusNow{false};
+    std::atomic<bool> m_deepIdleNow{false};
     unsigned m_wakeGen = 0;                 // (under m_mu) +1 at each wake: the bar is read again at once
     std::atomic<bool> m_wantPlayers{true};  // Nextendo's counts are shown (Settings > players)
     std::string m_key;        // SteamGridDB

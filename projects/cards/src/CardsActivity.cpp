@@ -1,5 +1,6 @@
 #include "switchu/build_number.hpp"
 #include "CardsActivity.hpp"
+#include <switchu/idle_worker_policy.hpp>
 #include "GameCardPresentation.hpp"
 #ifdef HOMENX_NATIVE_YOUTUBE
 #include "NativeYoutube.hpp"
@@ -1195,8 +1196,26 @@ bool CardsActivity::wantsFullRate() const {
 
 // Deep idle (only drawn on request, the decorations still) is not for what
 // changes by itself without saying so: a countdown, a scan, a transfer.
+void CardsActivity::refreshStatusNow() {
+    {
+        std::lock_guard<std::mutex> lk(m_mu);
+        m_statusNow = true;
+    }
+    m_cv.notify_all();
+}
+
+void CardsActivity::onIdleDeep(bool deep) {
+    {
+        std::lock_guard<std::mutex> lk(m_mu);
+        m_deepIdleNow = deep;
+    }
+    m_cv.notify_all();
+    if (!deep && !g_safeStart && m_changesIn > 5.f) m_changesIn = 5.f;
+}
+
 bool CardsActivity::supportsDeepIdle() const {
-    if (m_btScanning || m_storageJob.valid() || m_sdTestJob.valid() || m_mtp.on()) return false;
+    const bool mtpBusy = m_mtp.on() && m_mtp.state() != Mtp::State::Waiting;
+    if (m_btScanning || m_storageJob.valid() || m_sdTestJob.valid() || mtpBusy) return false;
 #ifdef SWITCHU_MENU
     if (m_update.load() == static_cast<int>(Update::Installing)) return false; // HomeNX's update: its bar
     if (m_pairing) return false;
@@ -1382,6 +1401,7 @@ void CardsActivity::worker(int index) {
                 std::ofstream("sdmc:/config/CardsNX/perf.log", std::ios::app) << out;
             }
         }
+        if (index == 1 && m_statusNow.exchange(false)) statusAt = 0;
         if (index == 1 && !asleep && now >= statusAt) {
             statusAt = now + 1000;
             Status s;
@@ -1390,6 +1410,7 @@ void CardsActivity::worker(int index) {
             u64 posix = 0;
             if (R_SUCCEEDED(timeGetCurrentTime(TimeType_Default, &posix))
                 && R_SUCCEEDED(timeToCalendarTimeWithMyRule(posix, &t, &info))) {
+                statusAt = now + switchu::idle_worker::statusInterval(t.second);
                 char buf[16];
                 if (m_clock24) std::snprintf(buf, sizeof(buf), "%02d:%02d", t.hour, t.minute);
                 else std::snprintf(buf, sizeof(buf), "%d:%02d %s", (t.hour + 11) % 12 + 1, t.minute, t.hour < 12 ? "AM" : "PM");
@@ -1449,13 +1470,26 @@ void CardsActivity::worker(int index) {
         bool haveJob = false;
         {
             std::unique_lock<std::mutex> lk(m_mu);
-            if (asleep) // nothing to show: no timeout, the wake (or a job) tells us
-                m_cv.wait(lk, [this]() { return m_quit || !m_jobs.empty() || !m_workersAsleep.load(); });
-            else
-                m_cv.wait_for(lk, std::chrono::milliseconds(index == 1 ? 500 : 1000),
-                              [this]() { return m_quit || !m_jobs.empty() || m_workersAsleep.load(); });
+            const bool deep = m_deepIdleNow.load();
+            const bool wanted = m_wantPlayers.load();
+            const auto ready = [&]() {
+                return m_quit || !m_jobs.empty() || m_workersAsleep.load() != asleep;
+            };
+            if (asleep || index == 2) {
+                m_cv.wait(lk, ready);
+            } else {
+                const auto nowMs = armTicksToNs(armGetSystemTick()) / 1000000ULL;
+                const auto wait = index == 1
+                    ? switchu::idle_worker::waitMs(nowMs, std::min(statusAt, logAt))
+                    : switchu::idle_worker::countsWait(nowMs, countsAt, m_netUp && wanted && !deep);
+                m_cv.wait_for(lk, std::chrono::milliseconds(wait), [&]() {
+                    return ready() || (index == 1 && m_statusNow.load())
+                        || (index == 0 && (m_deepIdleNow.load() != deep || m_wantPlayers.load() != wanted));
+                });
+            }
             if (m_quit) break;
-            asleep = m_workersAsleep.load(); // (the console may have gone to sleep meanwhile)
+            // Re-enter the loop to drop connections or refresh status on a sleep transition.
+            if (asleep != m_workersAsleep.load()) continue;
             if (!m_jobs.empty()) {
                 job = std::move(m_jobs.front());
                 m_jobs.pop_front();
@@ -1465,7 +1499,9 @@ void CardsActivity::worker(int index) {
             }
         }
         if (!haveJob) { // pictures first; Nextendo's players every 3 minutes, when they're shown and awake
-            if (index == 0 && switchu::sleep_network::countsDue(m_netUp, asleep, m_wantPlayers.load(), now, countsAt)) {
+            const auto freshNow = armTicksToNs(armGetSystemTick()) / 1000000ULL;
+            if (index == 0 && !m_deepIdleNow.load()
+                && switchu::sleep_network::countsDue(m_netUp, asleep, m_wantPlayers.load(), freshNow, countsAt)) {
                 // (a connection each time: every 3 minutes is plenty.) Not while the console
                 // has no internet (just woken, Wi-Fi still coming back, or no access point):
                 // every one of its eight requests failed then (net.log full of "couldn't resolve").
@@ -1474,7 +1510,7 @@ void CardsActivity::worker(int index) {
                 NifmInternetConnectionStatus status{};
                 const bool online = R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &status))
                                  && status == NifmInternetConnectionStatus_Connected;
-                const auto plan = switchu::sleep_network::planCounts(online, now);
+                const auto plan = switchu::sleep_network::planCounts(online, freshNow);
                 countsAt = plan.nextAtMs;
                 if (!plan.fetch) continue;
                 std::map<std::uint64_t, int> counts;
@@ -3351,6 +3387,7 @@ void CardsActivity::pumpDaemon() {
                     applyLayout(m3(), halo());
                     applyTheme();
                     m_clock24 = m_settings.clock24;
+                    refreshStatusNow();
                     m_audio.setMusic(homeMusic(), m_settings.musicVolume);
                     m_audio.setShuffle(m_settings.shuffle);
                     m_audio.setSounds(m_settings.sounds, m_settings.soundVolume);
@@ -4218,6 +4255,7 @@ void CardsActivity::enterIntroStep() {
             [this](int) {
                 m_settings.clock24 = !m_settings.clock24;
                 m_clock24 = m_settings.clock24;
+                refreshStatusNow();
                 m_settings.save();
             }));
         m_introRowSel = 0;
@@ -7976,6 +8014,7 @@ void CardsActivity::buildSettings() {
             [this, save](int) {
                 m_settings.clock24 = !m_settings.clock24;
                 m_clock24 = m_settings.clock24;
+                refreshStatusNow();
                 save();
             }));
         items.push_back(toggle("Free space in the bar", [this]() { return m_settings.showFree; },
@@ -8343,8 +8382,10 @@ void CardsActivity::buildSettings() {
     // Changed by the daemon, as HomeNX's Settings does it: HOME's own changes didn't stick.
     m_autoClock = autoClock();
     console.rows.push_back(toggle("Set the time automatically", [this]() { return m_autoClock; }, [this]() {
-        if (R_SUCCEEDED(switchu::menu::smi_cmd::setInternetTimeSync(!m_autoClock))) m_autoClock = !m_autoClock;
-        else say("That didn't change.");
+        if (R_SUCCEEDED(switchu::menu::smi_cmd::setInternetTimeSync(!m_autoClock))) {
+            m_autoClock = !m_autoClock;
+            refreshStatusNow();
+        } else say("That didn't change.");
     }, "From the internet. Changing the time below turns this off"));
     auto shiftClock = [this](long long by) {
         if (m_autoClock) { // changing it by hand is turning that off
@@ -8362,6 +8403,7 @@ void CardsActivity::buildSettings() {
             const switchu::smi::ManualDateTimeArgs when{t.year, t.month, t.day, t.hour, t.minute};
             if (R_SUCCEEDED(switchu::menu::smi_cmd::setManualDateTime(when))) {
                 __libnx_init_time(); // HOME's clock and these rows count from this: they show the new time now
+                refreshStatusNow();
                 return;
             }
         }
@@ -10600,7 +10642,17 @@ void CardsActivity::onUpdate(float dt) {
     // A slow frame no longer jumps everything ahead (it looked like stutter):
     // things move a little slower for a moment instead.
     dt = std::min(dt, 1.f / 30.f);
-    m_wantPlayers.store(m_settings.players, std::memory_order_relaxed); // (read by worker 0)
+    if (m_wantPlayers.load() != m_settings.players) {
+        {
+            std::lock_guard<std::mutex> lk(m_mu);
+            m_wantPlayers = m_settings.players;
+        }
+        m_cv.notify_all();
+    }
+    if (m_mtp.state() != m_mtpShown) {
+        m_mtpShown = m_mtp.state();
+        app().requestRedraw();
+    }
 #ifdef SWITCHU_MENU
     std::uint64_t t = armGetSystemTick();
     pumpDaemon();
@@ -10796,7 +10848,7 @@ void CardsActivity::onUpdate(float dt) {
         m_changesIn = 6.f;
         startListRefresh(true);
     } else if (!m_listsStale && (m_changesIn -= dt) <= 0.f) {
-        m_changesIn = 30.f;
+        m_changesIn = app().deepIdle() ? 300.f : 30.f;
         if (!m_changesJob.valid() && !m_listJob.valid() && !m_leaving && m_time - m_lastActivity > 3.f) {
             const bool nros = m_changesChecks == 5;
             m_changesChecks = 0;

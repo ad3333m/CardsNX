@@ -239,7 +239,7 @@ public:
                 packet = speed == UsbDeviceSpeed_Super ? 0x400 : speed == UsbDeviceSpeed_Full ? 0x40 : 0x200;
                 return true;
             }
-            eventWait(usbDsGetStateChangeEvent(), 100'000'000ULL);
+            eventWait(usbDsGetStateChangeEvent(), 250'000'000ULL);
             eventClear(usbDsGetStateChangeEvent());
         }
         return false;

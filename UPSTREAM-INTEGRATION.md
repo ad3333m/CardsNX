@@ -29,7 +29,7 @@ Sources: https://github.com/ad3333m/CardsNX/pulls
 | 82 | Deferred: pausing SDL_mixer while idle can stop the native PCM callback; needs an explicit activity/wake contract and hardware test. |
 | 81 | Integrated: boot and game return optimizations. |
 | 80 | Integrated: daemon scheduling and catalogue work. |
-| 79 | Partial: PCM-safe FFT gating, event-first daemon IPC (with 1 s fallback), minute-aligned HomeNX clock and conditional artwork producer notifications. Remaining status/worker scheduling and deep-idle MTP/Nextendo policies need reconciliation with newer code. |
+| 79 | Integrated/adapted: PCM-safe FFT gating, event-first daemon IPC (1 s fallback), clock and artwork notifications, deadline-driven workers, deep-idle Nextendo/list scheduling and USB wait policy. Host deadline tests added; measure real idle power and wake responsiveness. |
 | 78 | Integrated: local clock for achievements, reapplied on current source. |
 | 77 | Integrated: apply auto-sleep policy; current thermal and low-battery handling retained. |
 | 76 | Integrated: avoid global network teardown on request failure. |
@@ -63,7 +63,7 @@ Source: https://github.com/ad3333m/CardsNX/issues
 | 65 | RetroAchievements integration not implemented; needs authentication and emulator-side integration. |
 | 64 | Existing custom page heading; now also shown on empty classic pages. Test both looks. |
 | 58 | Current daemon excludes sleep from game/homebrew play clock; power-button vs quick-settings reproduction needed, official NX Activity Log behavior not verified. |
-| 53 | Multiple candidates #76/#80/#81/#83/#84/#85/#86/#87/#103 and partial #79; measure CPU/RAM/power. #82 deferred. |
+| 53 | Multiple candidates #76/#80/#81/#83/#84/#85/#86/#87/#103 and #79; measure CPU/RAM/power. #82 deferred. |
 | 52 | Base already has Settings > Storage > Delete save data; verify confirmation and account scope. No real saves deleted. |
 | 51 | Candidates #102/#103/#107; long Wi-Fi-on sleep and wake testing required. |
 | 43 | Base has 20 s delay and opt-in memory-pack guard; dmnt panic still requires logs and hardware repro. |
@@ -81,7 +81,7 @@ Source: https://github.com/ad3333m/CardsNX/issues
 | 10 | Base already has Card/Title/Background picture selectors and custom image gallery; verify local file selection. |
 | 9 | Base already implements custom named collections; test creation/reordering/persistence. |
 | 7 | Album gallery exists; missing console/SD photos require service and storage repro. |
-| 1 | Multiple controllers: #109's sideways Joy-Con/input changes deferred. Needs real two-controller test. | Per-controller input and sideways mapping integrated as a candidate; hardware reproduction required.
+| 1 | Per-controller input and sideways Joy-Con mapping from #109 integrated as a candidate; real two-controller pairing and navigation tests required. |
 
 ## Validation gates
 
