@@ -153,6 +153,8 @@ void useCardsAsHome() {
 // CardsNX's look, in its own settings: "style" 0..3, "layout" 0..1. It reads them when HOME starts.
 constexpr const char* kCardsSettings = "sdmc:/config/CardsNX/settings.json";
 const char* const kStyleNames[] = {"Default", "Material 3", "Soft", "Snow"};
+const char* const kStyleKeys[] = {"manager.style_default", "manager.style_material", "manager.style_soft",
+                                  "manager.style_snow"};
 
 nlohmann::json cardsSettings() {
     std::ifstream in(kCardsSettings);
@@ -308,7 +310,7 @@ bool ManagerActivity::onCreate() {
     m_lookStyle = lookValue(cards, "style", 3);
     m_lookLayout = lookValue(cards, "layout", 1);
     for (int i = 0; i < 4; ++i) // CardsNX's look: the four styles, then the two layouts
-        m_lookButtons[i] = createButton({637.f + 141.f * static_cast<float>(i), 199.f, 129.f, 105.f}, std::string(kStyleNames[i]),
+        m_lookButtons[i] = createButton({637.f + 141.f * static_cast<float>(i), 199.f, 129.f, 105.f}, tr(kStyleKeys[i], kStyleNames[i]),
                                         [this, i]() { requestLook(i, m_lookLayout); }, 2);
     m_lookButtons[4] = createButton({711.f, 330.f, 128.f, 42.f}, tr("manager.layout_default", "Default"),
                                     [this]() { requestLook(m_lookStyle, 0); }, 2);
@@ -968,7 +970,7 @@ void ManagerActivity::drawDecor(nxui::Renderer& r) {
                 default: r.drawRoundedRect(p, k == 0 ? nxui::Color(0.961f, 0.961f, 0.969f, 1.f) : nxui::Color(0.106f, 0.106f, 0.118f, 1.f), 13.f); break;
             }
         }
-        r.drawText(std::string(kStyleNames[i]), {b.x + 12.f, b.y + b.height - 34.f}, &m_smallFont, chosen ? kBlue : kText, 0.92f);
+        r.drawText(tr(kStyleKeys[i], kStyleNames[i]), {b.x + 12.f, b.y + b.height - 34.f}, &m_smallFont, chosen ? kBlue : kText, 0.92f);
         if (chosen) { // a tick in the corner
             const nxui::Vec2 k{b.x + b.width - 16.f, b.y + 16.f};
             r.drawCircle(k, 11.f, kBlue, 24);

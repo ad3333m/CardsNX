@@ -2720,7 +2720,8 @@ std::vector<std::string> tsvCells(const std::string& line) {
 } // namespace
 
 void setLanguage(const std::string& tag) {
-    std::string want = tag.empty() ? nxui::I18n::detectSystemLanguageTag() : tag;
+    // Turkish patch: "" (the default) is Turkish; the console has no Turkish of its own.
+    std::string want = tag.empty() ? std::string("tr") : tag;
     want = want.substr(0, want.find('-')); // "es-419", "pt-BR", "zh-TW": one column a language
     auto* map = new LangMap;
     std::ifstream in(std::string(kAssets) + "lang.tsv");
@@ -2747,7 +2748,8 @@ void setLanguage(const std::string& tag) {
 
 std::vector<std::pair<std::string, std::string>> languages() {
     return {{"en", "English"}, {"es", "Español"},  {"pt", "Português (Brasil)"}, {"ru", "Русский"}, {"fr", "Français"},
-            {"de", "Deutsch"}, {"it", "Italiano"}, {"ja", "日本語"},             {"zh", "简体中文"}};
+            {"de", "Deutsch"}, {"it", "Italiano"}, {"ja", "日本語"},             {"zh", "简体中文"},
+            {"tr", "Türkçe"}};
 }
 
 int languageGeneration() { return g_langGen; }
