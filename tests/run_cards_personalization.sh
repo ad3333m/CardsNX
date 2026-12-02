@@ -22,6 +22,10 @@ c++ -std=gnu++20 -Iprojects/common/include -I"$json_include" \
     "${sanitizer_flags[@]}" tests/lock_screen_wake_test.cpp -o "$test_dir/wake-test"
 ASAN_OPTIONS=detect_leaks=0 timeout --kill-after=5s 20s "$test_dir/wake-test"
 echo 'Wake lock-screen and controller notification tests passed.'
+c++ -std=gnu++20 -Wall -Wextra -Werror -Iprojects/common/include \
+    "${sanitizer_flags[@]}" tests/update_from_old_build_test.cpp -o "$test_dir/update-test"
+ASAN_OPTIONS=detect_leaks=0 timeout --kill-after=5s 20s "$test_dir/update-test"
+echo 'Update from builds before the folder move tests passed.'
 nx_include="${DEVKITPRO:-/opt/devkitpro}/libnx/include"
 if [[ ! -f "$nx_include/switch/services/ns.h" ]]; then
     echo 'The installed libnx headers are required for the storage protocol test.' >&2
