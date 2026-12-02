@@ -82,7 +82,7 @@ void UpdaterActivity::startCheck() {
     m_sel = 0;
     m_scroll = 0.f;
     if (!m_network) {
-        m_status = "No internet connection.";
+        m_status = "İnternet bağlantısı yok.";
         for (Item& it : m_items) it.row = Row::NoSource;
         return;
     }
@@ -116,7 +116,7 @@ void UpdaterActivity::startUpdate(std::vector<int> which) {
             std::string error;
             const bool ok = installUpdate(a, m_progress, error);
             std::lock_guard<std::mutex> lk(m_mu);
-            m_finished.emplace_back(index, ok ? std::string() : (error.empty() ? std::string("failed") : error));
+            m_finished.emplace_back(index, ok ? std::string() : (error.empty() ? std::string("başarısız") : error));
         }
         m_updating = -1;
         m_busy = false;
@@ -213,14 +213,14 @@ void UpdaterActivity::onRender(nxui::Renderer&) {}
 std::vector<std::pair<UpdaterActivity::Action, std::string>> UpdaterActivity::menuFor(int index) const {
     const Item& it = m_items[(size_t)index];
     if (m_confirmDelete)
-        return {{Action::ConfirmDelete, "Delete " + it.app.name}, {Action::Cancel, "Keep it"}};
-    std::vector<std::pair<Action, std::string>> out{{Action::Open, "Open"}};
+        return {{Action::ConfirmDelete, it.app.name + " uygulamasını sil"}, {Action::Cancel, "Sakla"}};
+    std::vector<std::pair<Action, std::string>> out{{Action::Open, "Aç"}};
     if (!m_busy && !it.app.downloadUrl.empty())
-        out.push_back({Action::Update, it.row == Row::Update ? "Update to " + it.app.latest
-                                                              : "Reinstall " + (it.app.latest.empty() ? it.app.version
+        out.push_back({Action::Update, it.row == Row::Update ? "Güncelle: " + it.app.latest
+                                                              : "Yeniden yükle: " + (it.app.latest.empty() ? it.app.version
                                                                                                       : it.app.latest)});
-    if (!m_busy) out.push_back({Action::Delete, "Delete"});
-    out.push_back({Action::Cancel, "Cancel"});
+    if (!m_busy) out.push_back({Action::Delete, "Sil"});
+    out.push_back({Action::Cancel, "İptal"});
     return out;
 }
 
@@ -247,7 +247,7 @@ void UpdaterActivity::runAction(Action action) {
 // The app replaces this one, the way hbmenu starts it.
 void UpdaterActivity::openApp(const App& a) {
     if (!envHasNextLoad()) {
-        m_status = "Apps can't be opened from here: start the Homebrew Manager from HOME or the homebrew menu.";
+        m_status = "Uygulamalar buradan açılamaz: Homebrew Manager'ı HOME'dan ya da homebrew menüsünden başlat.";
         return;
     }
     const std::string args = "\"" + a.path + "\"";
@@ -261,13 +261,13 @@ void UpdaterActivity::deleteApp(int index) {
     const std::string path = m_items[(size_t)index].app.path, name = m_items[(size_t)index].app.name;
     std::error_code ec;
     if (!std::filesystem::remove(path, ec) || ec) {
-        m_status = "Couldn't delete " + name + (ec ? " (" + ec.message() + ")." : ".");
+        m_status = name + " silinemedi" + (ec ? " (" + ec.message() + ")." : ".");
         return;
     }
     const std::filesystem::path dir = std::filesystem::path(path).parent_path();
     if (dir.filename() != "switch" && std::filesystem::is_empty(dir, ec) && !ec)
         std::filesystem::remove(dir, ec);
-    m_status = name + " deleted.";
+    m_status = name + " silindi.";
     m_items.erase(m_items.begin() + index);
     m_sel = std::clamp(m_sel, 0, std::max(0, static_cast<int>(m_items.size()) - 1));
 }
@@ -280,7 +280,7 @@ void UpdaterActivity::drawMenu(nxui::Renderer& r) {
     const nxui::Rect panel{(1280.f - w) * 0.5f, (720.f - h) * 0.5f, w, h};
     r.drawRoundedRect(panel, nxui::Color(0.09f, 0.11f, 0.19f, 0.98f), 24.f);
     r.drawRoundedRectOutline(panel, nxui::Color(1.f, 1.f, 1.f, 0.12f), 24.f, 1.5f);
-    const std::string title = m_confirmDelete ? "Delete it from the SD card?" : m_items[(size_t)m_menuFor].app.name;
+    const std::string title = m_confirmDelete ? "SD karttan silinsin mi?" : m_items[(size_t)m_menuFor].app.name;
     r.drawText(fit(m_body, title, w - 48.f, 1.f), {panel.x + 24.f, panel.y + 20.f}, &m_body, m_confirmDelete ? muted : text);
     for (size_t i = 0; i < items.size(); ++i) {
         const nxui::Rect row{panel.x + 16.f, panel.y + 66.f + rowH * i, w - 32.f, rowH - 8.f};
@@ -309,12 +309,12 @@ void UpdaterActivity::draw(nxui::Renderer& r) {
     std::string status = m_status;
     if (status.empty()) {
         if (m_busy && m_updating < 0)
-            status = "Checking " + std::to_string(m_checked.load()) + " of " + std::to_string(m_items.size()) + "...";
+            status = "Kontrol ediliyor " + std::to_string(m_checked.load()) + " / " + std::to_string(m_items.size()) + "...";
         else if (m_updating >= 0)
-            status = "Updating " + m_items[(size_t)m_updating.load()].app.name + "...";
+            status = m_items[(size_t)m_updating.load()].app.name + " güncelleniyor...";
         else
-            status = std::to_string(m_items.size()) + " apps, " + (updates ? std::to_string(updates) + " to update"
-                                                                            : std::string("all up to date"));
+            status = std::to_string(m_items.size()) + " uygulama, " + (updates ? std::to_string(updates) + " güncelleme var"
+                                                                            : std::string("hepsi güncel"));
     }
     r.drawText(status, {142.f, 78.f}, &m_small, muted);
 
@@ -339,7 +339,7 @@ void UpdaterActivity::draw(nxui::Renderer& r) {
             else r.drawRoundedRect(ic, nxui::Color(1.f, 1.f, 1.f, 0.08f), 10.f);
             const float tx = ic.x + ic.width + 16.f;
             r.drawText(fit(m_body, it.app.name, 520.f, 0.9f), {tx, row.y + 9.f}, &m_body, text, 0.9f);
-            std::string line = it.app.version.empty() ? std::string("no version") : it.app.version;
+            std::string line = it.app.version.empty() ? std::string("sürüm yok") : it.app.version;
             if (it.row == Row::Update || it.row == Row::Updating) line += "  ->  " + it.app.latest;
             if (!it.app.source.empty()) line += "    " + it.app.source;
             if (it.row == Row::Failed) line = it.error;
@@ -349,13 +349,13 @@ void UpdaterActivity::draw(nxui::Renderer& r) {
             std::string pill;
             nxui::Color pillColor = muted;
             switch (it.row) {
-                case Row::Checking: pill = "Checking"; break;
-                case Row::UpToDate: pill = "Up to date"; pillColor = nxui::Color(0.35f, 0.8f, 0.5f, 1.f); break;
-                case Row::Update: pill = "Update"; pillColor = accent; break;
-                case Row::NoSource: pill = "No source"; break;
-                case Row::Updating: pill = "Updating"; pillColor = accent; break;
-                case Row::Updated: pill = "Updated"; pillColor = nxui::Color(0.35f, 0.8f, 0.5f, 1.f); break;
-                case Row::Failed: pill = "Failed"; pillColor = nxui::Color(0.95f, 0.35f, 0.35f, 1.f); break;
+                case Row::Checking: pill = "Kontrol"; break;
+                case Row::UpToDate: pill = "Güncel"; pillColor = nxui::Color(0.35f, 0.8f, 0.5f, 1.f); break;
+                case Row::Update: pill = "Güncelle"; pillColor = accent; break;
+                case Row::NoSource: pill = "Kaynak yok"; break;
+                case Row::Updating: pill = "Güncelleniyor"; pillColor = accent; break;
+                case Row::Updated: pill = "Güncellendi"; pillColor = nxui::Color(0.35f, 0.8f, 0.5f, 1.f); break;
+                case Row::Failed: pill = "Başarısız"; pillColor = nxui::Color(0.95f, 0.35f, 0.35f, 1.f); break;
             }
             const float pw = m_small.measure(pill).x * 0.9f + 28.f;
             const nxui::Rect pr{row.x + row.width - pw - 18.f, row.y + (row.height - 32.f) * 0.5f, pw, 32.f};
@@ -371,9 +371,9 @@ void UpdaterActivity::draw(nxui::Renderer& r) {
         r.popClipRect();
     }
 
-    r.drawText(m_menuFor >= 0 ? "A  Choose     B  Back"
-               : m_busy ? "A  Open     B  Exit"
-                        : "A  Open, update or delete     X  Update all     Y  Check again     B  Exit",
+    r.drawText(m_menuFor >= 0 ? "A  Seç     B  Geri"
+               : m_busy ? "A  Aç     B  Çık"
+                        : "A  Aç, güncelle ya da sil     X  Tümünü güncelle     Y  Tekrar kontrol     B  Çık",
                {60.f, 662.f}, &m_small, muted);
     if (m_menuFor >= 0) drawMenu(r);
 }

@@ -173,8 +173,19 @@ bool I18n::initialize(const std::string& basePath, const std::string& fallbackTa
     return setLanguageAuto();
 }
 
+// Turkish patch: the Switch has no Turkish system language, so "Auto" opens
+// in Turkish whenever tr-TR.json is there (any other language can still be
+// picked by hand in Settings).
+static const char* kPreferredAutoTag = "tr-TR";
+
+std::string I18n::autoLanguageTag() const {
+    std::ifstream f(buildLanguagePath(kPreferredAutoTag));
+    if (f.is_open()) return kPreferredAutoTag;
+    return detectSystemLanguageTag();
+}
+
 bool I18n::setLanguageAuto() {
-    return setLanguage(detectSystemLanguageTag());
+    return setLanguage(autoLanguageTag());
 }
 
 bool I18n::setLanguage(const std::string& tag) {
@@ -182,7 +193,7 @@ bool I18n::setLanguage(const std::string& tag) {
 
     std::string normalized = normalizeTag(tag);
     if (normalized.empty() || normalized == "auto") {
-        normalized = detectSystemLanguageTag();
+        normalized = autoLanguageTag();
     }
 
     std::unordered_map<std::string, std::string> nextMap;

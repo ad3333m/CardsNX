@@ -71,7 +71,7 @@ class Results : public tsl::Gui {
     tsl::elm::Element *createUI() override {
         auto *frame = new tsl::elm::HeaderOverlayFrame(115);
         frame->setHeader(new tsl::elm::CustomDrawer([this](auto *r, int x, int y, int w, int) {
-            r->drawString(!pageTitle.empty() ? pageTitle.c_str() : playlists ? "Playlists" : downloads ? "Downloads" : query.empty() ? "Discover" : query.c_str(), false, x + 24, y + 50, 29, 0xFFFF,
+            r->drawString(!pageTitle.empty() ? (pageTitle == "Playlists" ? "Çalma listeleri" : pageTitle.c_str()) : playlists ? "Çalma listeleri" : downloads ? "İndirilenler" : query.empty() ? "Keşfet" : query.c_str(), false, x + 24, y + 50, 29, 0xFFFF,
                           w - 48);
             r->drawString(message.c_str(), false, x + 24, y + 86, 17, 0xFFCA, w - 48);
         }));
@@ -85,13 +85,13 @@ class Results : public tsl::Gui {
                 SwitubeIpcStatus status{};
                 waiting = false;
                 message = R_SUCCEEDED(serviceDispatchOut(&service, SwitubeIpcCommand_GetStatus, status)) && status.queue_count
-                    ? "A Play    X Remove from queue" : "Queue is empty";
+                    ? "A Çal    X Sıradan kaldır" : "Sıra boş";
                 for (u32 i = 0; i < std::min(status.queue_count, 256u); ++i) {
                     SwitubeIpcBrowseItem entry{};
                     if (R_FAILED(serviceDispatchInOut(&service, SwitubeIpcCommand_GetQueueItem, i, entry)) ||
                         entry.generation != status.reserved0) break;
                     auto *row = new Item(entry.name, entry.subtitle);
-                    row->setValue("X Remove");
+                    row->setValue("X Kaldır");
                     queueRows.push_back(row);
                     row->setClickListener([i, generation=status.reserved0](u64 keys) {
                         if (!(keys & HidNpadButton_A)) return false;
@@ -107,7 +107,7 @@ class Results : public tsl::Gui {
                 waiting = browse(playlists ? SwitubeIpcCommand_ListPlaylists : downloads ? SwitubeIpcCommand_BrowseLibrary : query.empty() ? SwitubeIpcCommand_BrowseHome : SwitubeIpcCommand_BrowseSearch, query);
             }
         }
-        message = waiting ? "Finding songs…" : "Music service unavailable. Go back to reconnect.";
+        message = waiting ? "Şarkılar aranıyor…" : "Müzik servisi yok. Yeniden bağlanmak için geri dön.";
         return frame;
     }
     bool handleInput(u64 keys, u64, const HidTouchState &, HidAnalogStickState,
@@ -118,8 +118,8 @@ class Results : public tsl::Gui {
         if (found == queueRows.end()) return false;
         const u32 index = static_cast<u32>(found - queueRows.begin());
         Result rc = serviceDispatchIn(&service, SwitubeIpcCommand_RemoveQueueItem, index);
-        if (R_FAILED(rc)) showError(message, "Remove queue item failed", rc);
-        else message = "Song removed. Reopen Queue to refresh the list.";
+        if (R_FAILED(rc)) showError(message, "Sıradan kaldırılamadı", rc);
+        else message = "Şarkı kaldırıldı. Listeyi yenilemek için Sıra'yı yeniden aç.";
         return true;
     }
     void update() override {
@@ -131,7 +131,7 @@ class Results : public tsl::Gui {
         Result rc = serviceDispatchOut(&service, SwitubeIpcCommand_GetBrowseHeader, page);
         if (R_FAILED(rc)) {
             waiting = false;
-            showError(message, "Music service disconnected", rc);
+            showError(message, "Müzik servisi bağlantısı kesildi", rc);
             return;
         }
         if (!waiting) {
@@ -143,7 +143,7 @@ class Results : public tsl::Gui {
                        current.playback_state == SwitubePlaybackState_Playing &&
                        requestedTitle.compare(0, std::strlen(current.title), current.title) == 0 &&
                        current.title[0]) {
-                message = "Playing: " + requestedTitle;
+                message = "Çalıyor: " + requestedTitle;
                 requestedTitle.clear();
             }
             return;
@@ -156,7 +156,7 @@ class Results : public tsl::Gui {
             return;
         }
         if (playlists) pageTitle = page.title;
-        message = playlists && pageTitle == "Playlists" ? (page.item_count ? "Select a playlist" : "No saved queues. Save one in CardsNX.") : "Select a song to play";
+        message = playlists && pageTitle == "Playlists" ? (page.item_count ? "Bir çalma listesi seç" : "Kayıtlı sıra yok. CardsNX'te bir tane kaydet.") : "Çalmak için bir şarkı seç";
         for (u32 i = 0; i < std::min(page.item_count, 32u); ++i) {
             SwitubeIpcBrowseItem item{};
             rc = serviceDispatchInOut(&service, SwitubeIpcCommand_GetBrowseItem, i, item);
@@ -182,8 +182,8 @@ class Results : public tsl::Gui {
                 if (!(keys & HidNpadButton_A))
                     return false;
                 requestedTitle = title;
-                message = browse(SwitubeIpcCommand_BrowsePlay, "", gen, i) ? "Opening stream…"
-                                                                           : "Play request failed";
+                message = browse(SwitubeIpcCommand_BrowsePlay, "", gen, i) ? "Yayın açılıyor…"
+                                                                           : "Çalma isteği başarısız";
                 return true;
             });
             list->addItem(row);
@@ -194,18 +194,18 @@ class Results : public tsl::Gui {
 constexpr int KeyColumns = 10;
 const char *const keyLabels[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "0",     "q",   "w",   "e", "r",
                                  "t", "y", "u", "i", "o", "p", "a", "s", "d", "f",     "g",   "h",   "j", "k",
-                                 "l", "-", "z", "x", "c", "v", "b", "n", "m", "Space", "Del", "Find"};
+                                 "l", "-", "z", "x", "c", "v", "b", "n", "m", "Boşluk", "Sil", "Ara"};
 class Keyboard : public tsl::elm::Element {
     std::string query;
     int selected = 0;
     void selectKey() {
         const std::string key = keyLabels[selected];
-        if (key == "Find")
+        if (key == "Ara")
             submit();
-        else if (key == "Del")
+        else if (key == "Sil")
             erase();
         else if (query.size() < 100)
-            query += key == "Space" ? " " : key;
+            query += key == "Boşluk" ? " " : key;
     }
 
   public:
@@ -239,14 +239,14 @@ class Keyboard : public tsl::elm::Element {
     void layout(u16, u16, u16, u16) override {}
     void draw(tsl::gfx::Renderer *r) override {
         int x = getX(), y = getY(), width = getWidth(), cell = width / KeyColumns;
-        r->drawString(query.empty() ? "Artist or song" : query.c_str(), false, x, y + 32, 24, 0xFFFF, width);
+        r->drawString(query.empty() ? "Sanatçı ya da şarkı" : query.c_str(), false, x, y + 32, 24, 0xFFFF, width);
         r->drawRect(x, y + 47, width, 2, 0xFFBA);
         for (int i = 0; i < 40; ++i) {
             int left = x + i % 10 * cell, top = y + 76 + i / 10 * 56;
             r->drawRect(left, top, cell - 3, 51, i == selected ? 0xF875 : 0xF333);
             r->drawString(keyLabels[i], false, left + 4, top + 31, i >= 37 ? 11 : 21, 0xFFFF, cell - 6);
         }
-        r->drawString("X  Delete       +  Find songs", false, x, y + 350, 17, 0xFFCA, width);
+        r->drawString("X  Sil       +  Şarkı ara", false, x, y + 350, 17, 0xFFCA, width);
     }
     bool onTouch(tsl::elm::TouchEvent event, s32 x, s32 y, s32, s32, s32, s32) override {
         if (event != tsl::elm::TouchEvent::Release)
@@ -262,7 +262,7 @@ class Keyboard : public tsl::elm::Element {
 class Search : public tsl::Gui {
     Keyboard *keyboard{};
     tsl::elm::Element *createUI() override {
-        auto *frame = new tsl::elm::OverlayFrame("Search", "YouTube Music");
+        auto *frame = new tsl::elm::OverlayFrame("Ara", "YouTube Music");
         keyboard = new Keyboard();
         frame->setContent(keyboard);
         return frame;
@@ -275,7 +275,7 @@ class Search : public tsl::Gui {
 
 class Player : public tsl::Gui {
     SwitubeIpcStatus status{};
-    std::string connection = "Connecting…";
+    std::string connection = "Bağlanıyor…";
     tsl::elm::TrackBar *volume{};
     Item *play{};
     Item *enableReboot{};
@@ -292,14 +292,14 @@ class Player : public tsl::Gui {
         checkedInstall = true;
         FsFileSystem sd{};
         Result rc = fsOpenSdCardFileSystem(&sd);
-        if (R_FAILED(rc)) { showError(connection, "Read SD card", rc); return; }
+        if (R_FAILED(rc)) { showError(connection, "SD kart okunamadı", rc); return; }
         FsDirEntryType type{};
         rc = fsFsGetEntryType(&sd, "/atmosphere/contents/4200000000484D59/exefs.nsp", &type);
         if (R_FAILED(rc) || type != FsDirEntryType_File) {
             showError(connection, "Check music exefs.nsp", rc);
         } else {
             installed = true;
-            connection = "Music module is off. Select Enable & reboot to start YouTube Music.";
+            connection = "Müzik modülü kapalı. YouTube Music için Etkinleştir ve yeniden başlat'ı seç.";
         }
         fsFsClose(&sd);
     }
@@ -315,17 +315,17 @@ class Player : public tsl::Gui {
             rc = pmdmntGetProcessId(&pid, HOMENX_MUSIC_PROGRAM_ID);
             pmdmntExit();
             if (R_SUCCEEDED(rc)) {
-                connection = "Process running; waiting for music IPC.";
+                connection = "İşlem çalışıyor; müzik IPC bekleniyor.";
                 launchTick = armGetSystemTick();
                 return;
             }
         }
         rc = enableMusicAtBoot();
-        if (R_FAILED(rc)) showError(connection, "Enable music at boot", rc);
+        if (R_FAILED(rc)) showError(connection, "Açılışta müzik etkinleştirilemedi", rc);
         else {
-            connection = "Enabled for next boot. Rebooting…";
+            connection = "Sonraki açılış için etkin. Yeniden başlatılıyor…";
             rc = appletRequestToReboot();
-            if (R_FAILED(rc)) showError(connection, "Request reboot", rc);
+            if (R_FAILED(rc)) showError(connection, "Yeniden başlatma isteği", rc);
         }
     }
 
@@ -334,7 +334,7 @@ class Player : public tsl::Gui {
             return;
         auto rc = serviceDispatch(&service, command);
         if (R_FAILED(rc))
-            showError(connection, "Playback request failed", rc);
+            showError(connection, "Çalma isteği başarısız", rc);
     }
     // The header: a turning record, the song, bars that move with it, and where it's at.
     static constexpr int kHeaderH = 236;
@@ -362,7 +362,7 @@ class Player : public tsl::Gui {
 
         // Where it's from, and whether it plays.
         r->drawString("YouTube Music", false, x + 24, y + 36, 16, soft);
-        const char *state = !serviceIsActive(&service) ? "OFFLINE" : playing ? "PLAYING" : status.title[0] ? "PAUSED" : "READY";
+        const char *state = !serviceIsActive(&service) ? "ÇEVRİMDIŞI" : playing ? "ÇALIYOR" : status.title[0] ? "DURAKLATILDI" : "HAZIR";
         const int cw = static_cast<int>(r->drawString(state, false, 0, 0, 13, none).first) + 26;
         pill(r, x + w - 24 - cw, y + 17, cw, 26, playing ? pink : track);
         r->drawString(state, false, x + w - 24 - cw + 13, y + 35, 13, white);
@@ -382,8 +382,8 @@ class Player : public tsl::Gui {
 
         // The song, and little bars that move with it.
         const int tx = x + 160, tw = w - 160 - 24;
-        r->drawString(status.title[0] ? status.title : "HomeNX Music", false, tx, y + 98, 22, white, tw);
-        r->drawString(status.artist[0] ? status.artist : "Pick a song below", false, tx, y + 126, 16, soft, tw);
+        r->drawString(status.title[0] ? status.title : "HomeNX Müzik", false, tx, y + 98, 22, white, tw);
+        r->drawString(status.artist[0] ? status.artist : "Aşağıdan bir şarkı seç", false, tx, y + 126, 16, soft, tw);
         for (int i = 0; i < 6; ++i) {
             const float k = playing ? 0.5f + 0.5f * std::sin(t * (5.f + i * 1.3f) + i * 1.7f) : 0.f;
             const int bh = 4 + static_cast<int>(k * 18.f);
@@ -426,29 +426,29 @@ class Player : public tsl::Gui {
             list->addItem(item);
             return item;
         };
-        enableReboot = row("Enable YouTube Music & reboot", [this] { startInstalledModule(); });
+        enableReboot = row("YouTube Music'i etkinleştir ve yeniden başlat", [this] { startInstalledModule(); });
         enableReboot->setValue("A");
-        play = row("Play / pause", [this] { control(SwitubeIpcCommand_PlayPause); });
+        play = row("Çal / duraklat", [this] { control(SwitubeIpcCommand_PlayPause); });
         play->setValue("Y");
-        list->addItem(new tsl::elm::CategoryHeader("L  Previous     R  Next     •     Music volume"));
+        list->addItem(new tsl::elm::CategoryHeader("L  Önceki     R  Sonraki     •     Müzik sesi"));
         volume = new tsl::elm::TrackBar("♪");
         volume->setValueChangedListener([this](u8 value) { pendingVolume = value; });
         list->addItem(volume);
-        seek = new tsl::elm::TrackBar("Seek");
+        seek = new tsl::elm::TrackBar("Sar");
         seek->setValueChangedListener([this](u8 value) { pendingSeek = value; });
         list->addItem(seek);
-        autoAdvanceItem = row("Auto-play next song", [this] {
+        autoAdvanceItem = row("Sonraki şarkıyı otomatik çal", [this] {
             if (!serviceIsActive(&service)) return;
             u32 value = (status.flags & SwitubeStatusFlag_AutoAdvance) ? 0u : 1u;
             Result rc = serviceDispatchIn(&service, SwitubeIpcCommand_SetAutoAdvance, value);
-            if (R_FAILED(rc)) showError(connection, "Auto-play setting failed", rc);
+            if (R_FAILED(rc)) showError(connection, "Otomatik çalma ayarlanamadı", rc);
         });
-        autoAdvanceItem->setValue("Off");
-        row("Queue", [] { tsl::changeTo<Results>(std::string{}, false, false, true); });
-        row("Find a song", [] { tsl::changeTo<Search>(); });
-        row("Playlists", [] { tsl::changeTo<Results>(std::string{}, false, true); });
-        row("Downloads", [] { tsl::changeTo<Results>(std::string{}, true); });
-        row("Discover songs", [] { tsl::changeTo<Results>(std::string{}); });
+        autoAdvanceItem->setValue("Kapalı");
+        row("Sıra", [] { tsl::changeTo<Results>(std::string{}, false, false, true); });
+        row("Şarkı ara", [] { tsl::changeTo<Search>(); });
+        row("Çalma listeleri", [] { tsl::changeTo<Results>(std::string{}, false, true); });
+        row("İndirilenler", [] { tsl::changeTo<Results>(std::string{}, true); });
+        row("Şarkı keşfet", [] { tsl::changeTo<Results>(std::string{}); });
         frame->setContent(list);
         return frame;
     }
@@ -475,7 +475,7 @@ class Player : public tsl::Gui {
             u8 registered = 0;
             Result rc = tipcDispatchInOut(smGetServiceSessionTipc(), 65100, name, registered);
             if (R_FAILED(rc)) {
-                showError(connection, "Check music service", rc);
+                showError(connection, "Müzik servisi kontrolü", rc);
                 return;
             }
             if (!registered) {
@@ -487,9 +487,9 @@ class Player : public tsl::Gui {
                     if (R_SUCCEEDED(probe)) {
                         probe = pmdmntGetProcessId(&pid, HOMENX_MUSIC_PROGRAM_ID);
                         pmdmntExit();
-                        connection = R_SUCCEEDED(probe) ? "Process running; music IPC unavailable."
-                                                        : "Process exited before music IPC.";
-                    } else showError(connection, "Query music process", probe);
+                        connection = R_SUCCEEDED(probe) ? "İşlem çalışıyor; müzik IPC yok."
+                                                        : "İşlem müzik IPC'den önce kapandı.";
+                    } else showError(connection, "Müzik işlemi sorgusu", probe);
                 }
                 return;
             }
@@ -497,7 +497,7 @@ class Player : public tsl::Gui {
             launchTick = 0;
             rc = smGetService(&service, HOMENX_MUSIC_SERVICE);
             if (R_FAILED(rc)) {
-                showError(connection, "Connect to music service", rc);
+                showError(connection, "Müzik servisine bağlanılamadı", rc);
                 return;
             }
         }
@@ -514,7 +514,7 @@ class Player : public tsl::Gui {
         if (R_FAILED(rc)) {
             serviceClose(&service);
             status = {};
-            showError(connection, "Music service disconnected", rc);
+            showError(connection, "Müzik servisi bağlantısı kesildi", rc);
             return;
         }
         statusAt = armGetSystemTick();
@@ -525,9 +525,9 @@ class Player : public tsl::Gui {
             const u32 progress = status.duration_ms ? std::min(100u, status.position_ms * 100u / status.duration_ms) : 0;
             seek->setProgress(progress);
         }
-        autoAdvanceItem->setValue((status.flags & SwitubeStatusFlag_AutoAdvance) ? "On" : "Off");
-        if (enableReboot) enableReboot->setText("YouTube Music is ready");
-        play->setText(status.playback_state == SwitubePlaybackState_Playing ? "Pause" : "Play");
+        autoAdvanceItem->setValue((status.flags & SwitubeStatusFlag_AutoAdvance) ? "Açık" : "Kapalı");
+        if (enableReboot) enableReboot->setText("YouTube Music hazır");
+        play->setText(status.playback_state == SwitubePlaybackState_Playing ? "Duraklat" : "Çal");
         SwitubeIpcBrowseHeader page{};
         if (R_SUCCEEDED(serviceDispatchOut(&service, SwitubeIpcCommand_GetBrowseHeader, page)) &&
             page.state == SwitubeBrowseState_Error)
