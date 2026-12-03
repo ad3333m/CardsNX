@@ -13,6 +13,7 @@
 #include <nxui/core/ThreadPool.hpp>
 #include <nxui/third_party/stb/stb_image.h>
 #include <switchu/find_controllers.hpp>
+#include <switchu/sleep_network_policy.hpp>
 #include <nxui/widgets/Widget.hpp>
 #include <switch.h>
 #include "../../updater/src/Catalog.hpp"
@@ -1337,6 +1338,7 @@ void CardsActivity::worker(int index) {
     std::string lastFree;
     int lastTemp = -1;
     unsigned wakeGen = 0;
+    switchu::sleep_network::ConnectionDropGate connections; // (closed once a sleep starts)
     for (;;) {
         bool asleep = false;
         {
@@ -1426,6 +1428,11 @@ void CardsActivity::worker(int index) {
             m_statusFresh = true;
         }
 
+        // Going to sleep: this thread's kept-alive connections (Nextendo, the
+        // picture sites) are closed first. Left open, a server's keep-alive or
+        // closing packet can wake the console from its sleep with Wi-Fi on (it
+        // then stays half awake: warm, the battery going down).
+        if (connections.shouldDrop(asleep)) threadDone();
         Job job;
         std::string key;
         bool haveJob = false;
@@ -1442,12 +1449,23 @@ void CardsActivity::worker(int index) {
                 job = std::move(m_jobs.front());
                 m_jobs.pop_front();
                 haveJob = true;
+                connections.workDone(); // (asleep, its connections are closed again after it)
                 key = m_key; // (Settings > Pictures can change it: copied under the lock)
             }
         }
         if (!haveJob) { // pictures first; Nextendo's players every 3 minutes, when they're shown and awake
-            if (index == 0 && m_netUp && !asleep && m_wantPlayers.load() && now >= countsAt) {
-                countsAt = now + 180000; // (a connection each time: every 3 minutes is plenty)
+            if (index == 0 && switchu::sleep_network::countsDue(m_netUp, asleep, m_wantPlayers.load(), now, countsAt)) {
+                // (a connection each time: every 3 minutes is plenty.) Not while the console
+                // has no internet (just woken, Wi-Fi still coming back, or no access point):
+                // every one of its eight requests failed then (net.log full of "couldn't resolve").
+                NifmInternetConnectionType type{};
+                u32 strength = 0;
+                NifmInternetConnectionStatus status{};
+                const bool online = R_SUCCEEDED(nifmGetInternetConnectionStatus(&type, &strength, &status))
+                                 && status == NifmInternetConnectionStatus_Connected;
+                const auto plan = switchu::sleep_network::planCounts(online, now);
+                countsAt = plan.nextAtMs;
+                if (!plan.fetch) continue;
                 std::map<std::uint64_t, int> counts;
                 if (nextendoOnline(counts)) {
                     std::lock_guard<std::mutex> lk(m_mu);
