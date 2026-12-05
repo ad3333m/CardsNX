@@ -24,6 +24,8 @@ inline std::string upgradeThumbnailUrl(const std::string& rawUrl, int targetSize
 }
 }
 #include "yt_music_client.hpp"
+#include "WebSearchSax.hpp"
+#include <new>
 
 #include <iostream>
 #include <fstream>
@@ -46,7 +48,12 @@ size_t CurlWriteCallback(void* contents, size_t size, size_t nmemb, void* userp)
   size_t totalSize = size * nmemb;
   std::string* str = static_cast<std::string*>(userp);
   if (totalSize > 2 * 1024 * 1024 - str->size()) return 0;
-  str->append(static_cast<char*>(contents), totalSize);
+  // libcurl calls this from C; never let an allocation exception escape.
+  try {
+    str->append(static_cast<char*>(contents), totalSize);
+  } catch (...) {
+    return 0;
+  }
   return totalSize;
 }
 
@@ -532,7 +539,26 @@ bool YtMusicClient::resolveAudioStream(const std::string& videoId, AudioStreamUr
     return false;
   }
 
-  auto attemptResolve = [this, &videoId, &outStream]() -> bool {
+  // Long DJ sets may have a high-bitrate stream larger than the existing
+  // transfer limit. Try another offered audio format instead of rejecting it
+  // later in the player. Do not increase the memory/transfer budget.
+  auto fitsAudioBudget = [](const json& fmt) {
+    try {
+      if (fmt.contains("contentLength") && fmt["contentLength"].is_string()) {
+        const auto bytes = std::stoull(fmt["contentLength"].get<std::string>());
+        if (bytes != 0) return bytes <= switube::native::maxAudioBytes;
+      }
+      if (fmt.contains("approxDurationMs") && fmt["approxDurationMs"].is_string()) {
+        const auto ms = std::stoull(fmt["approxDurationMs"].get<std::string>());
+        const auto bitrate = fmt.value("bitrate", 0);
+        if (ms && bitrate > 0)
+          return static_cast<long double>(ms) * bitrate / 8000.0L <= switube::native::maxAudioBytes;
+      }
+    } catch (...) { return false; }
+    // Unknown length: the transfer layer still enforces the original cap.
+    return true;
+  };
+  auto attemptResolve = [this, &videoId, &outStream, &fitsAudioBudget]() -> bool {
     ensureVisitorData();
 
     json clientObj = {
@@ -581,7 +607,7 @@ bool YtMusicClient::resolveAudioStream(const std::string& videoId, AudioStreamUr
 
       // Prioridad 1: Opus (itag 251)
       for (const auto& fmt : formats) {
-        if (fmt.contains("mimeType") && fmt.contains("url")) {
+        if (fmt.contains("mimeType") && fmt.contains("url") && fitsAudioBudget(fmt)) {
           std::string mime = fmt["mimeType"];
           if (mime.find("audio/webm; codecs=\"opus\"") != std::string::npos) {
             outStream.url = fmt["url"];
@@ -607,7 +633,7 @@ bool YtMusicClient::resolveAudioStream(const std::string& videoId, AudioStreamUr
 
       // Prioridad 2: AAC (itag 140 - mp4a)
       for (const auto& fmt : formats) {
-        if (fmt.contains("mimeType") && fmt.contains("url")) {
+        if (fmt.contains("mimeType") && fmt.contains("url") && fitsAudioBudget(fmt)) {
           std::string mime = fmt["mimeType"];
           if (mime.find("audio/mp4; codecs=\"mp4a") != std::string::npos) {
             outStream.url = fmt["url"];
@@ -642,7 +668,7 @@ bool YtMusicClient::resolveAudioStream(const std::string& videoId, AudioStreamUr
   if (attemptResolve()) return true;
 
   // Si VisionOS falló, probar con cliente ANDROID_VR
-  auto attemptAndroidVr = [this, &videoId, &outStream]() -> bool {
+  auto attemptAndroidVr = [this, &videoId, &outStream, &fitsAudioBudget]() -> bool {
     json clientObj = {
         {"clientName", "ANDROID_VR"},
         {"clientVersion", "1.61.48"},
@@ -669,7 +695,7 @@ bool YtMusicClient::resolveAudioStream(const std::string& videoId, AudioStreamUr
       if (!j.contains("streamingData")) return false;
       const auto& formats = j["streamingData"]["adaptiveFormats"];
       for (const auto& fmt : formats) {
-        if (fmt.contains("mimeType") && fmt.contains("url")) {
+        if (fmt.contains("mimeType") && fmt.contains("url") && fitsAudioBudget(fmt)) {
           std::string mime = fmt["mimeType"];
           if (mime.find("audio/webm; codecs=\"opus\"") != std::string::npos ||
               mime.find("audio/mp4; codecs=\"mp4a") != std::string::npos) {
@@ -1256,7 +1282,16 @@ bool YtMusicClient::searchTracks(const std::string& query,
   if (resp.empty()) return false;
 
   try {
-    auto j = json::parse(resp);
+    // These telemetry/presentation subtrees never contribute to track metadata.
+    auto j = json::parse(resp, [](int, json::parse_event_t event, json& value) {
+      if (event != json::parse_event_t::key) return true;
+      const auto& key = value.get_ref<const std::string&>();
+      return key != "trackingParams" && key != "clickTrackingParams" &&
+             key != "loggingDirectives" && key != "frameworkUpdates" &&
+             key != "responseContext" && key != "accessibility" &&
+             key != "accessibilityData" && key != "adPlacements" &&
+             key != "adSlots";
+    });
 
     // Extraer token de continuación si existe
     std::string nextTok = findContinuationToken(j);
@@ -1444,6 +1479,32 @@ bool YtMusicClient::searchTracks(const std::string& query,
     return !outTracks.empty();
   } catch (const std::exception& e) {
     nxlog::pushf("searchTracks parse error: %s", e.what());
+    return false;
+  }
+}
+
+bool YtMusicClient::searchYoutubeVideos(const std::string& query,
+                                           std::vector<YtTrack>& outTracks, size_t limit) {
+  if (query.find_first_not_of(" \t\r\n") == std::string::npos || limit == 0) return false;
+  // Reuse the existing bounded, cancellable HTTPS transport. No account or API key.
+  const json payload = {
+      {"context", {{"client", {{"clientName", "WEB"},
+        {"clientVersion", "2.20241126.01.00"}, {"hl", "es"}, {"gl", "UY"}}}}},
+      {"query", query}
+  };
+  const auto response = postInnerTube("search", payload.dump(), "https://www.youtube.com");
+  if (response.empty()) return false;
+  try {
+    // Keep only a single renderer and bounded metadata, not a full JSON DOM.
+    const auto before = outTracks.size();
+    if (!native::parseWebSearch(response, outTracks, limit)) {
+      outTracks.resize(before);
+      return false;
+    }
+    nxlog::pushf("searchYoutubeVideos: parsed %zu results", outTracks.size());
+    return !outTracks.empty();
+  } catch (const std::exception& e) {
+    nxlog::pushf("searchYoutubeVideos parse error: %s", e.what());
     return false;
   }
 }

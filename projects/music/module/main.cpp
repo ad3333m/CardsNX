@@ -1,6 +1,7 @@
 #include "switube_service.hpp"
 #include <switchu/time_budget.hpp>
 #include "yt_music_client.hpp"
+#include "YoutubeSearch.hpp"
 #include "yt_audio_player.hpp"
 #include "pcm_output.hpp"
 #include "download_catalog.hpp"
@@ -10,6 +11,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <new>
+#include <sys/stat.h>
 
 extern "C" {
 u32 __nx_fs_num_sessions = 1;
@@ -123,6 +126,9 @@ class Music {
                 throw std::runtime_error("Could not mount the SD card");
             }
             sdMounted = true;
+            // Separate from the HOME process log; keep diagnostic storage bounded.
+            mkdir("sdmc:/config/CardsNX/media", 0755);
+            nxlog::setLogFile("sdmc:/config/CardsNX/media/music-module.log", 64 * 1024);
         }
     }
     void ensureNetwork() {
@@ -156,11 +162,14 @@ class Music {
         if (!downloads) {
             // Keep Discover to one bounded song search. The full home feed
             // builds several shelves and continuation responses in memory.
+            nxlog::pushHeapUsage("before search");
             std::string continuation;
-            const std::string search = query.empty() ? "Top Hits" : query;
-            if (!client.searchTracks(search, YtSearchFilter::Songs, results, continuation, "", 24))
-                throw std::runtime_error(query.empty() ? "Could not load Discover" : "Search failed");
-            std::erase_if(results, [](const auto& t) { return !validTrackId(t.id); });
+            const bool found = query.empty()
+                ? client.searchTracks("Top Hits", YtSearchFilter::Songs, results, continuation, "", 24)
+                : cards::youtube_extended::search(client, query, results);
+            nxlog::pushHeapUsage("after search");
+            if (!found) throw std::runtime_error(query.empty() ? "Could not load Discover" : "No playable results");
+            std::erase_if(results, [](const auto& t) { return !validTrackId(t.id) || t.isArtist || t.isPlaylist; });
             if (results.size() > 32) results.resize(32);
         }
         if (results.empty()) throw std::runtime_error("No songs found");
@@ -211,8 +220,14 @@ class Music {
             if (stream.url.empty()) throw std::runtime_error("Download no longer on SD card");
         } else {
             ensureNetwork();
+            nxlog::pushHeapUsage("before resolve");
+            const auto start = milliseconds();
             if (!client.resolveAudioStream(track.id, stream) || !stream.url.starts_with("https://"))
                 throw std::runtime_error("Stream unavailable");
+            nxlog::pushf("Music stream resolved in %llu ms (bitrate %d, bytes %llu)",
+                         static_cast<unsigned long long>(milliseconds() - start), stream.bitrate,
+                         static_cast<unsigned long long>(stream.contentLength));
+            nxlog::pushHeapUsage("after resolve");
         }
         if (!openAudio()) throw std::runtime_error("Audio output unavailable");
         player.stop();
@@ -223,7 +238,7 @@ class Music {
         }
         index = selected;
         player.play(stream.url, stream.approxDurationMs ? stream.approxDurationMs : track.durationMs, stream.contentLength);
-        core.publishSeekable(true, milliseconds());
+        core.publishSeekable(stream.url.starts_with("sdmc:/"), milliseconds());
         core.publishTrack(track.title, track.artist, "", milliseconds());
         core.publishQueue(index, queue.size(), milliseconds());
     }
@@ -342,7 +357,7 @@ class Music {
             core.publishPlaybackOptions(shuffle, repeat, milliseconds());
             break;
         case SwitubeIpcCommand_Seek:
-            if (player.isPlaying() || player.isPaused()) player.seekTo(msg.value);
+            if (player.canSeek() && (player.isPlaying() || player.isPaused())) player.seekTo(msg.value);
             break;
         case SwitubeIpcCommand_RemoveQueueItem:
             removeQueued(msg.value);
@@ -351,7 +366,10 @@ class Music {
             autoAdvance = msg.value != 0;
             core.publishAutoAdvance(autoAdvance, milliseconds());
             break;
-        case SwitubeIpcCommand_Previous: play(queue, index ? index - 1 : 0); break;
+        case SwitubeIpcCommand_Previous:
+            if (player.getPositionMs() > 3000 && player.canSeek()) player.seekTo(0);
+            else play(queue, index ? index - 1 : 0);
+            break;
         case SwitubeIpcCommand_Next: advance(false); break;
         case SwitubeIpcCommand_SetVolume:
             player.setVolume(msg.value / 1000.f);
@@ -374,11 +392,17 @@ public:
                     advance(true); // (repeat goes on even with auto-next off: One plays it again, All moves on and loops)
                 auto error = player.takeError();
                 if (!error.empty()) core.publishBrowseError(generation, error, milliseconds());
+            } catch (const std::bad_alloc&) {
+                try {
+                    nxlog::pushHeapUsage("allocation failure");
+                    core.publishBrowseError(generation, "Music memory exhausted. Try a narrower search.", milliseconds());
+                } catch (...) {}
             } catch (const std::exception& e) {
                 core.publishBrowseError(generation, e.what(), milliseconds());
             }
             core.publishPlaybackState(player.isPaused() ? SwitubePlaybackState_Paused :
-                player.isPlaying() ? SwitubePlaybackState_Playing : SwitubePlaybackState_Stopped,
+                player.isPlaying() ? (player.getPositionMs() == 0 ? SwitubePlaybackState_Buffering : SwitubePlaybackState_Playing)
+                                   : SwitubePlaybackState_Stopped,
                 player.getPositionMs(), player.getDurationMs(), milliseconds());
             svcSleepThread(100000000);
         }
