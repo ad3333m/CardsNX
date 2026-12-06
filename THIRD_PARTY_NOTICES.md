@@ -57,6 +57,10 @@ Each component's full license text comes with its source code.
 - **Inter** (CardsNX and HomeNX), **Atkinson Hyperlegible**, **Baloo 2**, **Comfortaa**, **Fredoka**, **Lexend**,
   **Montserrat**, **Nunito**, **Patrick Hand**, **Poppins**, **Quicksand**, **Roboto**, **Rubik**,
   **Space Mono** and **VT323**: SIL Open Font License 1.1, by their authors (see `romfs/fonts/FONTS.txt`).
+- **Titan One**, **Bungee**, **Anton** and **Barlow Semi Condensed** (CardsNX's game styles, from Google Fonts):
+  SIL Open Font License 1.1, by their authors.
+- Game styles' backgrounds are downloaded from [Themezer](https://themezer.net) the first time a style is chosen
+  (themes by gmendezm and baptisteuh, a splash by its uploader); they aren't part of CardsNX.
 - **DejaVu Sans**: the Bitstream Vera and DejaVu license.
 
 ## Downloaded while HomeNX runs (not shipped)
