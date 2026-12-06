@@ -337,6 +337,13 @@ private:
     };
     std::unique_ptr<nxui::Texture> m_wallTex;
     std::future<Pixels> m_wallJob;
+    // Settings > Customisation > Game style: HOME dressed as a game (its background downloaded from
+    // Themezer the first time, into config/CardsNX/gamestyles; Persona's stars drawn here).
+    std::unique_ptr<nxui::Texture> m_styleTex;
+    std::future<Pixels> m_styleJob;
+    int m_styleLoaded = -1;
+    void loadGameStyle();
+    void drawGameStyleBack(nxui::Renderer& r);
     void loadWallpaper();
     void openWallpapers(bool lockScreen = false); // lockScreen: the lock screen's picture instead
     static Pixels pictureFrom(const std::vector<std::uint8_t>& data, int maxW);
@@ -654,10 +661,10 @@ private:
     void drawTopBarM3(nxui::Renderer& r, float a);
     void drawPanelM3(nxui::Renderer& r, float a);
     void updateM3();
-    bool m3() const { return m_settings.style >= 1; } // (Soft is Material 3's layout in its own look)
+    bool m3() const { return m_settings.style >= 1 && !m_settings.gameStyle; } // (Soft is Material 3's layout in its own look)
     bool soft() const { return m_settings.style == 2; }
     bool snow() const { return m_settings.style == 3; } // (Snow: Material 3's layout, black and white only)
-    bool halo() const { return m_settings.layout == 1; } // Settings > Look > Layout > Halo
+    bool halo() const { return m_settings.layout == 1 && !m_settings.gameStyle; } // Settings > Look > Layout > Halo
     float haloFade(int index) const; // Halo: the cards further from the middle fade
     // The Album's picture growing out of its square in the grid, and back (drawPicker, drawGalleryZoom).
     float m_galleryOpenAt = -10.f, m_galleryCloseAt = -10.f, m_galleryTexAt = -10.f;

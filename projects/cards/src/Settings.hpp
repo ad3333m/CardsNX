@@ -43,6 +43,7 @@ struct Settings {
     std::vector<GridFolder> folders; // the grid view's folders
     int gridCard = 0; // a card that opens the grid view: 0 none, 1 at the front, 2 at the back
     bool lite = false;   // Settings > Customisation > Lite mode: fewer animations and effects
+    int gameStyle = 0;   // Settings > Customisation > Game style: 0 off, 1 Mario Kart, 2 Splatoon, 3 Persona 5, 4 Zelda
     int liteSaved = 3;   // (Animations and Moving background as they were: 1, 2; back when it's off)
     int hide = 0;        // Settings > Customisation > Show on HOME: the parts turned off (HidePart bits)
     struct PictureFit { float zoom = 1.f, x = 0.f, y = 0.f; };
@@ -164,6 +165,7 @@ struct Settings {
                 }
             gridCard = j.value("gridCard", gridCard);
             lite = j.value("lite", lite);
+            gameStyle = std::clamp(j.value("gameStyle", gameStyle), 0, 4);
             liteSaved = j.value("liteSaved", liteSaved);
             hide = j.value("hide", hide);
             fits.clear();
@@ -253,6 +255,7 @@ struct Settings {
         for (const auto& page : customPages) j["customPages"].push_back({{"name", page.name}, {"titles", page.titles}});
         j["gridCard"] = gridCard;
         j["lite"] = lite;
+        j["gameStyle"] = gameStyle;
         j["liteSaved"] = liteSaved;
         j["hide"] = hide;
         j["fits"] = nlohmann::json::object();
