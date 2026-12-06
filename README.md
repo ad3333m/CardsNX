@@ -135,3 +135,7 @@ GameTDB index and packs the SD card layout into the zip.
 ## License
 
 GPL-3.0: see [LICENSE](LICENSE). CardsNX is not affiliated with Nintendo. No games are provided.
+
+**Forks and republishing:** please ask before publishing a fork, a rebuild or anything that's partly made from
+CardsNX: open an issue or get in touch first. (This is a request, not an extra license term: the GPL-3.0 above
+is what applies.)
