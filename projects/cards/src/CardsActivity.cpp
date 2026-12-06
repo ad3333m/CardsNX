@@ -7871,7 +7871,7 @@ void CardsActivity::buildSettings() {
         }
         save();
     }, "Fewer animations and effects: HOME quicker and lighter"));
-    MenuItem shown = action("Show on HOME", [this, save]() {
+    MenuItem showOnHome = action("Show on HOME", [this, save]() {
         static const std::pair<int, const char*> kParts[] = {{kHideDiscord, "Discord button"}, {kHideSort, "Sort button"},
                                                              {kHideBell, "Notifications"},   {kHideMusic, "Music button"},
                                                              {kHidePower, "Power button"},   {kHideGrid, "Grid button"}};
@@ -7887,8 +7887,8 @@ void CardsActivity::buildSettings() {
         }
         openMenu("Show on HOME", std::move(items));
     });
-    shown.detail = "Turn buttons and parts of HOME off";
-    look.rows.push_back(std::move(shown));
+    showOnHome.detail = "Turn buttons and parts of HOME off";
+    look.rows.push_back(std::move(showOnHome));
     MenuItem cartridge = action("Game card inserted", [this]() { openGameCardDisplay(); });
     cartridge.value = [this]() { return std::string(kGameCardDisplayNames[std::clamp(m_settings.gameCardDisplay, 0, 3)]); };
     look.rows.push_back(std::move(cartridge));
