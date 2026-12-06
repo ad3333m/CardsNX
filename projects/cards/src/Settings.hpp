@@ -18,6 +18,9 @@ struct CustomPage {
 };
 
 // A folder in the grid view: some of a page's cards together (their ids, 16 hex digits).
+// Settings > Customisation > Show on HOME: the parts that can be turned off.
+enum HidePart { kHideDiscord = 1, kHideSort = 2, kHideBell = 4, kHideMusic = 8, kHidePower = 16, kHideGrid = 32 };
+
 struct GridFolder {
     std::string name;
     int page = 0;
@@ -39,6 +42,11 @@ struct Settings {
     std::vector<CustomPage> customPages;
     std::vector<GridFolder> folders; // the grid view's folders
     int gridCard = 0; // a card that opens the grid view: 0 none, 1 at the front, 2 at the back
+    bool lite = false;   // Settings > Customisation > Lite mode: fewer animations and effects
+    int liteSaved = 3;   // (Animations and Moving background as they were: 1, 2; back when it's off)
+    int hide = 0;        // Settings > Customisation > Show on HOME: the parts turned off (HidePart bits)
+    struct PictureFit { float zoom = 1.f, x = 0.f, y = 0.f; };
+    std::map<std::string, PictureFit> fits; // + > Pictures > Fit: "card:<id>" / "bg:<id>"
     bool notificationCards = true;
     bool lockGameBanner = true; // the playing game's background behind the lock screen's clock
     bool lockGameTitle = true;  // its title picture (or name) on the lock screen
@@ -155,6 +163,15 @@ struct Settings {
                     if (customPages.size() == kMaxCustomPages) break;
                 }
             gridCard = j.value("gridCard", gridCard);
+            lite = j.value("lite", lite);
+            liteSaved = j.value("liteSaved", liteSaved);
+            hide = j.value("hide", hide);
+            fits.clear();
+            if (j.contains("fits") && j["fits"].is_object())
+                for (const auto& [key, v] : j["fits"].items())
+                    if (v.is_array() && v.size() == 3 && v[0].is_number() && v[1].is_number() && v[2].is_number())
+                        fits[key] = {std::clamp(v[0].get<float>(), 1.f, 4.f), std::clamp(v[1].get<float>(), -.5f, .5f),
+                                     std::clamp(v[2].get<float>(), -.5f, .5f)};
             folders.clear();
             if (j.contains("folders") && j["folders"].is_array())
                 for (const auto& f : j["folders"]) {
@@ -235,6 +252,11 @@ struct Settings {
         j["customPages"] = nlohmann::json::array();
         for (const auto& page : customPages) j["customPages"].push_back({{"name", page.name}, {"titles", page.titles}});
         j["gridCard"] = gridCard;
+        j["lite"] = lite;
+        j["liteSaved"] = liteSaved;
+        j["hide"] = hide;
+        j["fits"] = nlohmann::json::object();
+        for (const auto& [key, f] : fits) j["fits"][key] = {f.zoom, f.x, f.y};
         j["folders"] = nlohmann::json::array();
         for (const auto& f : folders) j["folders"].push_back({{"name", f.name}, {"page", f.page}, {"titles", f.titles}});
         j["notificationCards"] = notificationCards;
