@@ -9,6 +9,8 @@
 // newlib heap, the small WebSocket client, the shared network start.
 #include "achievements_watch.hpp"
 #include "presence.hpp"
+#include "remote.hpp"
+#include <switube/ipc_protocol.h>
 
 #include <switchu/achievements.hpp>
 #include <switchu/control_cache.hpp>
@@ -27,6 +29,7 @@ inline std::atomic<bool> g_run{false};
 inline bool g_started = false;
 inline std::atomic<u64> g_launch{0};           // a game the phone asked for (main.cpp takes it to the menu)
 inline std::atomic<bool> g_settingsNew{false}; // the phone changed settings (main.cpp tells the menu)
+inline u64 g_screenUntil = 0;                  // the phone watches the screen until then (ms; it asks again every few seconds)
 
 struct Cfg {
     bool enabled = false;
@@ -449,6 +452,173 @@ inline bool setSetting(const nlohmann::json& m) {
     return false;
 }
 
+inline std::atomic<bool> g_musicWanted{false};
+
+// YouTube Music (the music module's service, when it's running): do `act` (toggle, next, prev,
+// volume), then say what's playing. The cover is YouTube's picture of the track (the phone loads it).
+inline std::string musicJson(const std::string& act, int value) {
+    const auto name = smEncodeName(HOMENX_MUSIC_SERVICE);
+    u8 registered = 0;
+    Service s{};
+    if (R_FAILED(tipcDispatchInOut(smGetServiceSessionTipc(), 65100, name, registered)) || !registered
+        || R_FAILED(smGetService(&s, HOMENX_MUSIC_SERVICE))) {
+        if (!act.empty()) g_musicWanted.store(true); // (a button on the phone: HOME starts it)
+        return "{\"type\":\"music\",\"on\":false}";
+    }
+    if (act == "toggle") serviceDispatch(&s, SwitubeIpcCommand_PlayPause);
+    else if (act == "next") serviceDispatch(&s, SwitubeIpcCommand_Next);
+    else if (act == "prev") serviceDispatch(&s, SwitubeIpcCommand_Previous);
+    else if (act == "volume") {
+        const u32 v = static_cast<u32>(std::clamp(value, 0, 100)) * 10;
+        serviceDispatchIn(&s, SwitubeIpcCommand_SetVolume, v);
+    }
+    SwitubeIpcStatus st{};
+    const bool ok = R_SUCCEEDED(serviceDispatchOut(&s, SwitubeIpcCommand_GetStatus, st));
+    const bool track = ok && (st.flags & SwitubeStatusFlag_HasTrack);
+    std::string id;
+    if (track && st.queue_index < st.queue_count) {
+        SwitubeIpcBrowseItem item{};
+        const u32 at = st.queue_index;
+        if (R_SUCCEEDED(serviceDispatchInOut(&s, SwitubeIpcCommand_GetQueueItem, at, item))) {
+            std::string d(item.detail, strnlen(item.detail, sizeof(item.detail)));
+            if (const auto colon = d.find(':'); colon != std::string::npos) d = d.substr(colon + 1);
+            if (d.size() == 11 && d.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") == std::string::npos)
+                id = d;
+        }
+    }
+    serviceClose(&s);
+    auto text = [](const char* p, size_t n) { return jsonText(std::string(p, strnlen(p, n))); };
+    return std::string("{\"type\":\"music\",\"on\":true,\"playing\":") + (ok && st.playback_state == SwitubePlaybackState_Playing ? "true" : "false")
+         + ",\"title\":" + (track ? text(st.title, sizeof(st.title)) : std::string("\"\"")) + ",\"artist\":"
+         + (track ? text(st.artist, sizeof(st.artist)) : std::string("\"\"")) + ",\"volume\":"
+         + std::to_string(std::min<u32>(st.volume_permille, 1000) / 10) + ",\"id\":\"" + id + "\"}";
+}
+
+// Homebrew on the SD card (switch/*.nro and switch/*/*.nro), by their own names.
+inline std::string homebrewJson() {
+    std::vector<std::pair<std::string, std::string>> list; // name, path
+    std::error_code ec;
+    auto add = [&](const std::filesystem::path& p) {
+        if (list.size() < 300 && p.extension() == ".nro") list.emplace_back(nroName(p.string()), p.string());
+    };
+    for (const auto& e : std::filesystem::directory_iterator("sdmc:/switch", ec)) {
+        if (e.is_regular_file(ec)) add(e.path());
+        else if (e.is_directory(ec))
+            for (const auto& f : std::filesystem::directory_iterator(e.path(), ec))
+                if (f.is_regular_file(ec)) add(f.path());
+    }
+    std::sort(list.begin(), list.end());
+    std::string out = "{\"type\":\"homebrew\",\"list\":[";
+    for (size_t i = 0; i < list.size(); ++i)
+        out += std::string(i ? "," : "") + "{\"name\":" + jsonText(list[i].first) + ",\"path\":" + jsonText(list[i].second) + "}";
+    return out + "]}";
+}
+
+inline std::atomic<int> g_power{0}; // the phone asked: 1 sleep, 2 power off, 3 restart
+
+// ---- The screen: the game's own video, as the Switch's recorder makes it (the stream SysDVR reads),
+// to the phone while it watches ({"cmd":"screen"} every few seconds; "screen_off" stops it). Its own
+// thread waits for each frame (the service holds the call until one comes: nothing comes on HOME);
+// the companion thread sends them on as binary messages: a byte (1 a keyframe), then H.264 (Annex B).
+inline constexpr size_t kFrameMax = 0x60000;
+struct Frame {
+    u8* data;
+    size_t size;
+};
+inline std::mutex g_screenMu;
+inline std::vector<Frame> g_frames;          // (waiting to be sent, at most a few)
+inline std::atomic<bool> g_screenWanted{false}, g_screenRunning{false};
+inline std::atomic<u32> g_screenError{0};
+inline Thread g_screenThread;
+inline bool g_screenThreadMade = false;
+
+inline void dropFrames() {
+    std::lock_guard<std::mutex> lk(g_screenMu);
+    for (Frame& f : g_frames) nlFree(f.data);
+    g_frames.clear();
+}
+
+inline void screenFunc(void*) {
+    u8* buf = static_cast<u8*>(nlMalloc(kFrameMax));
+    Result rc = buf ? grcdInitialize() : MAKERESULT(Module_Libnx, LibnxError_OutOfMemory);
+    const bool open = R_SUCCEEDED(rc);
+    if (open) rc = grcdBegin();
+    if (R_FAILED(rc)) g_screenError.store(rc);
+    std::vector<u8> sps, pps; // (the last ones: a keyframe without them gets them, so the phone can start there)
+    bool waitKey = true;
+    while (R_SUCCEEDED(rc) && g_screenWanted.load() && g_run.load()) {
+        u32 size = 0, frames = 0;
+        u64 at = 0;
+        if (R_FAILED(grcdTransfer(GrcStream_Video, buf, kFrameMax, &frames, &size, &at)) || !size || size > kFrameMax) {
+            svcSleepThread(50'000'000ULL);
+            continue;
+        }
+        // Its NAL units (00 00 01 starts): keyframe? parameter sets?
+        bool key = false, hasSps = false;
+        for (size_t i = 0; i + 3 < size; ++i) {
+            if (buf[i] || buf[i + 1] || buf[i + 2] != 1) continue;
+            const size_t from = i + 3;
+            size_t to = from;
+            while (to + 2 < size && (buf[to] || buf[to + 1] || buf[to + 2] != 1)) ++to;
+            if (to + 2 >= size) to = size;
+            while (to > from && !buf[to - 1]) --to; // (a 4-byte start's leading zero)
+            const int type = buf[from] & 0x1F;
+            if (type == 5) key = true;
+            if (type == 7) { sps.assign(buf + from, buf + to); hasSps = true; }
+            if (type == 8) pps.assign(buf + from, buf + to);
+            i = to > i ? to - 1 : i;
+        }
+        if (waitKey && !key) continue;
+        const bool addSets = key && !hasSps && !sps.empty() && !pps.empty();
+        const size_t extra = addSets ? 8 + sps.size() + pps.size() : 0;
+        u8* out = static_cast<u8*>(nlMalloc(1 + extra + size));
+        if (!out) continue;
+        size_t n = 0;
+        out[n++] = key ? 1 : 0;
+        if (addSets) {
+            static constexpr u8 kStart[4] = {0, 0, 0, 1};
+            std::memcpy(out + n, kStart, 4), n += 4;
+            std::memcpy(out + n, sps.data(), sps.size()), n += sps.size();
+            std::memcpy(out + n, kStart, 4), n += 4;
+            std::memcpy(out + n, pps.data(), pps.size()), n += pps.size();
+        }
+        std::memcpy(out + n, buf, size), n += size;
+        std::lock_guard<std::mutex> lk(g_screenMu);
+        if (g_frames.size() >= 6) { // (the network's behind: start again at the next keyframe)
+            for (Frame& f : g_frames) nlFree(f.data);
+            g_frames.clear();
+            waitKey = true;
+            if (!key) {
+                nlFree(out);
+                continue;
+            }
+        }
+        waitKey = false;
+        g_frames.push_back({out, n});
+    }
+    if (open) grcdExit();
+    nlFree(buf);
+    g_screenRunning.store(false);
+}
+
+// The phone's still watching: the thread runs (made again once the last one has ended).
+inline void wantScreen() {
+    g_screenWanted.store(true);
+    if (g_screenRunning.load()) return;
+    if (g_screenThreadMade) {
+        threadWaitForExit(&g_screenThread);
+        threadClose(&g_screenThread);
+        g_screenThreadMade = false;
+    }
+    static void* stack = _memalign_r(_REENT, 0x1000, 0x10000);
+    g_screenRunning.store(true);
+    if (stack && R_SUCCEEDED(threadCreate(&g_screenThread, screenFunc, nullptr, stack, 0x10000, 0x2C, -2))
+        && R_SUCCEEDED(threadStart(&g_screenThread)))
+        g_screenThreadMade = true;
+    else
+        g_screenRunning.store(false);
+}
+
 // One message from the phone.
 inline void answer(Gateway& gw, const std::string& text) {
     const auto m = nlohmann::json::parse(text, nullptr, false);
@@ -486,6 +656,44 @@ inline void answer(Gateway& gw, const std::string& text) {
         gw.sendText(settingsJson());
     } else if (cmd == "set") {
         if (setSetting(m)) gw.sendText(settingsJson());
+    } else if (cmd == "pad") { // the remote: the buttons held, the left stick
+        auto num = [&](const char* k) { return m.contains(k) && m[k].is_number() ? m[k].get<double>() : 0.0; };
+        remote::pad(static_cast<u64>(std::max(0.0, num("b"))), static_cast<float>(num("x")), static_cast<float>(num("y")),
+                    static_cast<float>(num("rx")), static_cast<float>(num("ry")));
+    } else if (cmd == "screen") {
+        g_screenUntil = armTicksToNs(armGetSystemTick()) / 1'000'000ULL + 12000;
+        wantScreen();
+    } else if (cmd == "screen_off") {
+        g_screenUntil = 0;
+    } else if (cmd == "type") {
+        remote::type(str("text"));
+        gw.sendText("{\"type\":\"toast\",\"text\":\"Typed on your Switch\"}");
+    } else if (cmd == "key") {
+        if (m.contains("k") && m["k"].is_number_integer()) remote::key(m["k"].get<int>());
+    } else if (cmd == "music") {
+        gw.sendText(musicJson(str("a"), m.contains("v") && m["v"].is_number() ? m["v"].get<int>() : 0));
+    } else if (cmd == "sys") {
+        const int b = remote::brightness(m.contains("brightness") && m["brightness"].is_number() ? m["brightness"].get<int>() : -1);
+        gw.sendText("{\"type\":\"sys\",\"brightness\":" + std::to_string(b) + "}");
+    } else if (cmd == "power") {
+        const int p = m.contains("p") && m["p"].is_number_integer() ? m["p"].get<int>() : 0;
+        if (p >= 1 && p <= 3) {
+            g_power.store(p);
+            gw.sendText(std::string("{\"type\":\"toast\",\"text\":\"") + (p == 1 ? "Going to sleep" : p == 2 ? "Turning off" : "Restarting") + "\"}");
+        }
+    } else if (cmd == "find") {
+        gw.sendText("{\"type\":\"toast\",\"text\":\"Buzzing its controllers\"}");
+        remote::rumble();
+    } else if (cmd == "homebrew") {
+        gw.sendText(homebrewJson());
+    } else if (cmd == "nro") { // open homebrew: the menu finds it in its list (companion_nro.txt) and opens it
+        const std::string path = str("path");
+        if (path.rfind("sdmc:/switch/", 0) == 0 && path.size() > 4 && path.size() < 400 && path.find("..") == std::string::npos
+            && path.compare(path.size() - 4, 4, ".nro") == 0) {
+            std::ofstream("sdmc:/config/CardsNX/companion_nro.txt", std::ios::trunc) << path;
+            g_launch.store(1);
+            gw.sendText("{\"type\":\"toast\",\"text\":\"Opening it on your Switch\"}");
+        }
     }
 }
 
@@ -547,10 +755,12 @@ inline void threadFunc(void*) {
             }
             if (tid && t >= hbAt) { // homebrew: the .nro by its own name
                 hbAt = t + 3000;
-                const std::string nro = homebrewNow(sinceMs / 1000);
+                std::string nro = homebrewNow(sinceMs / 1000);
+                if (isForwarder(tid)) nro.clear();
                 if (nro != hbPath) {
                     hbPath = nro;
-                    name = nro.empty() ? gameName(tid) : nroName(nro);
+                    const std::string own = nro.empty() ? std::string() : nroName(nro);
+                    name = own.size() >= 2 ? own : gameName(tid);
                 }
             }
             if (t >= stateAt) {
@@ -595,7 +805,31 @@ inline void threadFunc(void*) {
                 continue;
             }
             for (const std::string& m : msgs) answer(gw, m);
-            svcSleepThread(200'000'000ULL);
+            remote::idle();
+            { // alerts (achievements, downloads) to the phone
+                std::vector<std::string> alerts;
+                {
+                    std::lock_guard lock(achievements_watch::g_alertMu);
+                    alerts.swap(achievements_watch::g_alerts);
+                }
+                for (const std::string& a : alerts) gw.sendText("{\"type\":\"alert\",\"text\":" + jsonText(a) + "}");
+            }
+            if (g_screenWanted.load() && now() > g_screenUntil) g_screenWanted.store(false); // (the phone stopped asking)
+            if (const u32 rc = g_screenError.exchange(0)) {
+                char text[96];
+                std::snprintf(text, sizeof(text), "{\"type\":\"toast\",\"text\":\"The screen couldn't start (0x%X)\"}", rc);
+                gw.sendText(text);
+            }
+            std::vector<Frame> out;
+            {
+                std::lock_guard<std::mutex> lk(g_screenMu);
+                out.swap(g_frames);
+            }
+            for (Frame& f : out) {
+                if (gw.isOpen() && !gw.sendBinary(f.data, f.size)) gw.close();
+                nlFree(f.data);
+            }
+            svcSleepThread(g_screenWanted.load() ? 8'000'000ULL : 200'000'000ULL);
         } catch (...) {
             gw.close();
             retryAt = now() + 30000;
@@ -613,6 +847,8 @@ inline void threadFunc(void*) {
 
 inline u64 takeLaunch() { return detail::g_launch.exchange(0); }
 inline bool takeSettingsNews() { return detail::g_settingsNew.exchange(false); }
+inline int takePower() { return detail::g_power.exchange(0); }
+inline bool takeMusicWanted() { return detail::g_musicWanted.exchange(false); }
 
 inline void start() {
     if (detail::g_started) return;
@@ -626,6 +862,7 @@ inline void start() {
 
 inline void stop() {
     if (!detail::g_started) return;
+    detail::g_screenWanted.store(false); // (its thread may wait in the recorder: not waited for)
     detail::g_run.store(false);
     threadWaitForExit(&detail::g_thread);
     threadClose(&detail::g_thread);

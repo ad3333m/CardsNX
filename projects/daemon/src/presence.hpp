@@ -272,6 +272,7 @@ public:
 
     bool sendText(const std::string& s) { return sendFrame(0x1, reinterpret_cast<const unsigned char*>(s.data()), s.size()); }
     bool sendText(const char* d, size_t n) { return sendFrame(0x1, reinterpret_cast<const unsigned char*>(d), n); }
+    bool sendBinary(const void* d, size_t n) { return sendFrame(0x2, static_cast<const unsigned char*>(d), n); }
 
     // Reads what has arrived. Complete small messages go to `out`; false once the connection is gone.
     bool poll(std::vector<std::string>& out) {
@@ -465,6 +466,9 @@ inline std::string homebrewNow(long long gameStartSec) {
     return path;
 }
 
+// NRO forwarders' title IDs: 05 then random digits (0500...: an official app patched to a 05 ID).
+inline bool isForwarder(u64 tid) { return (tid >> 56) == 0x05 && (tid >> 48) != 0x0500; }
+
 // An .nro's own name (its NACP, after the code: the ASET header), else its file name.
 inline std::string nroName(const std::string& path) {
     std::string name;
@@ -550,9 +554,9 @@ inline bool ensureNet() {
     std::lock_guard<std::mutex> lk(mu);
     if (up) return true;
     SocketInitConfig net = *socketGetDefaultInitConfig(); // (small buffers: a few messages a minute)
-    net.tcp_tx_buf_size = 0x2000;
+    net.tcp_tx_buf_size = 0x8000;
     net.tcp_rx_buf_size = 0x4000;
-    net.tcp_tx_buf_max_size = 0x4000;
+    net.tcp_tx_buf_max_size = 0x20000; // (the companion app's screen: a game's video, a few Mbit/s)
     net.tcp_rx_buf_max_size = 0x8000;
     net.udp_tx_buf_size = 0x800;
     net.udp_rx_buf_size = 0x800;
@@ -608,10 +612,12 @@ inline void threadFunc(void*) {
         }
         if (t >= hbCheckAt) { // homebrew: the .nro by its own name, not the game it borrowed
             hbCheckAt = t + 2000;
-            const std::string nro = homebrewNow(startMs / 1000);
+            std::string nro = homebrewNow(startMs / 1000);
+            if (isForwarder(tid)) nro.clear(); // (a forwarder: its own title, with its picture)
             if (nro != hbPath) {
                 hbPath = nro;
-                name = nro.empty() ? gameName(tid) : nroName(nro);
+                const std::string own = nro.empty() ? std::string() : nroName(nro);
+                name = own.size() >= 2 ? own : gameName(tid);
                 icon.clear();
                 shownTid = 0; // (shown again, signed in already)
                 plog("now: %s%s", name.c_str(), nro.empty() ? "" : " (homebrew)");

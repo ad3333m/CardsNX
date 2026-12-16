@@ -1272,6 +1272,10 @@ static bool sendViewFlagsUpdates() {
             }
         }
         if (newFlags != oldFlags) {
+            if ((oldFlags & switchu::ns::AppViewFlag_IsDownloading) && !(newFlags & switchu::ns::AppViewFlag_IsDownloading)
+                && (newFlags & switchu::ns::AppViewFlag_CanLaunch))
+                switchu::daemon::achievements_watch::alertPhone("Download finished: "
+                                                                + switchu::daemon::presence::detail::gameName(records[i].id));
             pushNotification(smi::MenuMessage::AppViewFlagsUpdate,
                              records[i].id, newFlags);
             ++pushed;
@@ -1453,6 +1457,8 @@ static bool handleAppletMessages() {
 // as CardsNX does when it runs over a game). AM keeps the request for the
 // system applet: Nintendo's HOME takes it; this one never did, so nothing
 // started. It goes through the same queue as HOME's launches.
+static void startMusicModule(const char* why); // (below: YouTube Music's module, started by HOME)
+
 static void takeLaunchRequests() {
     AppletApplication requested{};
     while (R_SUCCEEDED(appletPopLaunchRequestedApplication(&requested))) {
@@ -1475,6 +1481,13 @@ static void takeLaunchRequests() {
 static u64 g_phoneLaunch = 0, g_phoneLaunchAt = 0;
 static void takeCompanionAsks() {
     if (switchu::daemon::companion::takeSettingsNews()) pushNotification(smi::MenuMessage::CompanionSettings);
+    if (switchu::daemon::companion::takeMusicWanted()) startMusicModule("phone");
+    if (const int p = switchu::daemon::companion::takePower()) { // the phone: sleep, power off, restart
+        switchu::FileLog::log("[companion] power %d asked", p);
+        startPowerSequence("companion", p == 1 ? smi::SystemMessage::EnterSleep : p == 2 ? smi::SystemMessage::Shutdown
+                                                                                         : smi::SystemMessage::Reboot);
+        return;
+    }
     if (const u64 tid = switchu::daemon::companion::takeLaunch()) {
         g_phoneLaunch = tid;
         g_phoneLaunchAt = armGetSystemTick();
@@ -1496,7 +1509,8 @@ static void countGamePlay() {
     static uint64_t tid = 0, since = 0, session = 0;
     static bool launch = false;
     const auto snap = daemon::app::snapshot();
-    const bool on = daemon::app::isRunning() && daemon::app::hasForeground() && !g_homebrewHostTitleId && !g_sleepInProgress;
+    const bool on = daemon::app::isRunning() && daemon::app::hasForeground() && snap.titleId != g_homebrewHostTitleId
+                    && !g_sleepInProgress;
     const uint64_t now = on ? snap.titleId : 0;
     if (now == tid) return;
     if (tid) {
@@ -1879,6 +1893,7 @@ static bool handleMenuCommand() {
 
     switch (msg) {
     case smi::SystemMessage::StartMedia:
+        startMusicModule("asked");
         daemon::media::start();
         break;
     case smi::SystemMessage::LaunchApplication: {
@@ -2759,6 +2774,24 @@ static bool consumeOneAction() {
 // command was lost (HOME came back instead of the game).
 static void drainMenuCommands() {
     for (int i = 0; i < 32 && handleMenuCommand(); ++i) {}
+}
+
+// HomeNX: YouTube Music's module, started by HOME itself (no boot2.flag, no reboot, nothing to turn on)
+// whenever music is wanted (not from boot: its 8 MB would be taken all the time). Launched as Atmosphère's own
+// sysmodules are (pm with no storage: its exefs.nsp under atmosphere/contents).
+static void startMusicModule(const char* why) {
+    constexpr u64 kMusic = 0x4200000000484D59ULL;
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file("sdmc:/atmosphere/contents/4200000000484D59/exefs.nsp", ec)) return;
+    u64 pid = 0;
+    if (R_FAILED(pmdmntInitialize())) return;
+    const bool running = R_SUCCEEDED(pmdmntGetProcessId(&pid, kMusic));
+    pmdmntExit();
+    if (running || R_FAILED(pmshellInitialize())) return;
+    const NcmProgramLocation location{kMusic, NcmStorageId_None, {}};
+    const Result rc = pmshellLaunchProgram(0, &location, &pid);
+    pmshellExit();
+    switchu::FileLog::log("[music] module started (%s) rc=0x%X", why, rc);
 }
 
 static void mainLoop() {

@@ -296,10 +296,10 @@ class Player : public tsl::Gui {
         FsDirEntryType type{};
         rc = fsFsGetEntryType(&sd, "/atmosphere/contents/4200000000484D59/exefs.nsp", &type);
         if (R_FAILED(rc) || type != FsDirEntryType_File) {
-            showError(connection, "Check music exefs.nsp", rc);
+            showError(connection, "Müzik exefs.nsp kontrolü", rc);
         } else {
             installed = true;
-            connection = "Müzik modülü kapalı. YouTube Music için Etkinleştir ve yeniden başlat'ı seç.";
+            connection = "Müzik modülü kapalı. YouTube Music'i başlat'ı seç.";
         }
         fsFsClose(&sd);
     }
@@ -320,12 +320,17 @@ class Player : public tsl::Gui {
                 return;
             }
         }
-        rc = enableMusicAtBoot();
-        if (R_FAILED(rc)) showError(connection, "Açılışta müzik etkinleştirilemedi", rc);
+        rc = pmshellInitialize();
+        if (R_SUCCEEDED(rc)) {
+            u64 pid = 0;
+            const NcmProgramLocation location{HOMENX_MUSIC_PROGRAM_ID, NcmStorageId_None, {}};
+            rc = pmshellLaunchProgram(0, &location, &pid);
+            pmshellExit();
+        }
+        if (R_FAILED(rc)) showError(connection, "YouTube Music başlatılamadı", rc);
         else {
-            connection = "Sonraki açılış için etkin. Yeniden başlatılıyor…";
-            rc = appletRequestToReboot();
-            if (R_FAILED(rc)) showError(connection, "Yeniden başlatma isteği", rc);
+            connection = "YouTube Music başlatılıyor…";
+            launchTick = armGetSystemTick();
         }
     }
 
@@ -426,7 +431,7 @@ class Player : public tsl::Gui {
             list->addItem(item);
             return item;
         };
-        enableReboot = row("YouTube Music'i etkinleştir ve yeniden başlat", [this] { startInstalledModule(); });
+        enableReboot = row("YouTube Music'i başlat", [this] { startInstalledModule(); });
         enableReboot->setValue("A");
         play = row("Çal / duraklat", [this] { control(SwitubeIpcCommand_PlayPause); });
         play->setValue("Y");
@@ -479,7 +484,10 @@ class Player : public tsl::Gui {
                 return;
             }
             if (!registered) {
-                if (!checkedInstall) checkInstall();
+                if (!checkedInstall) {
+                    checkInstall();
+                    if (installed) startInstalledModule(); // (started for you: nothing to turn on)
+                }
                 if (launchTick && armTicksToNs(now-launchTick) > 8000000000ULL) {
                     launchTick = 0;
                     u64 pid;

@@ -239,6 +239,11 @@ jobs:
           test -s dist/frontend/switch/CardsNX/bin/cardsnx.nro
           cd dist/frontend && zip -r "$GITHUB_WORKSPACE/out/HomeNX-full.zip" atmosphere switch
           zip -r "$GITHUB_WORKSPACE/out/HomeNX-frontend.zip" atmosphere switch             -x 'switch/CardsNX/sounds/*' 'switch/CardsNX/espeak-ng-data/*' 'switch/CardsNX/bin/sphaira.nro'
+          # NXToggle from before the folder move (switch/SwitchU) takes only switch/SwitchU/ and gives up
+          # without HOME in it ("not a complete SwitchU installation"): a copy under that name for it.
+          # The new daemon moves switch/SwitchU over to switch/CardsNX at start; newer NXToggle skips it.
+          rm -rf /tmp/legacy && mkdir -p /tmp/legacy/switch && cp -r switch/CardsNX /tmp/legacy/switch/SwitchU
+          (cd /tmp/legacy && zip -r "$GITHUB_WORKSPACE/out/HomeNX-frontend.zip" switch -x 'switch/SwitchU/sounds/*' 'switch/SwitchU/espeak-ng-data/*' 'switch/SwitchU/bin/sphaira.nro')
 
       - uses: actions/upload-artifact@v4
         with:

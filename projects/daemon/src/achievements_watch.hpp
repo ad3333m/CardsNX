@@ -20,12 +20,21 @@
 #include <ctime>
 #include <filesystem>
 #include <map>
+#include <mutex>
 #include <set>
 #include <string>
 #include <system_error>
 #include <vector>
 
 namespace switchu::daemon::achievements_watch {
+
+// Alerts for the companion app (sent on while the phone is open): achievements, finished downloads.
+inline std::mutex g_alertMu;
+inline std::vector<std::string> g_alerts;
+inline void alertPhone(std::string text) {
+    std::lock_guard lock(g_alertMu);
+    if (g_alerts.size() < 8) g_alerts.push_back(std::move(text));
+}
 
 // Set by the daemon's main loop: the game in front now (0: none, HOME, an applet,
 // or homebrew in a borrowed game), and a count that changes at every launch and
@@ -87,6 +96,7 @@ inline void ensureIcon() {
 }
 
 inline void notify(const std::string& name, const std::string& game) {
+    alertPhone("Achievement earned: " + name + (game.empty() ? std::string() : " (" + game + ")"));
     std::error_code ec;
     std::filesystem::create_directories("sdmc:/config/ultrahand/notifications", ec);
     ensureIcon();

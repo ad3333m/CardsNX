@@ -849,3 +849,75 @@ YouTube Music keeps playing when a game starts	YouTube Music sigue sonando al em
 Each game	Cada juego	Cada jogo	Каждая игра	Chaque jeu	Jedes Spiel	Ogni gioco	ゲームごと	每个游戏	Her oyun
 {n} of {total} earned	{n} de {total} conseguidos	{n} de {total} conquistados	Получено: {n} из {total}	{n} sur {total} obtenus	{n} von {total} erreicht	{n} di {total} ottenuti	{total}個中{n}個獲得	已获得 {n}/{total}	{n} / {total} kazanıldı
 Tabs	Pestañas	Abas	Вкладки	Onglets	Tabs	Schede	タブ	标签页	Sekmeler
+Measured HOME memory									Ölçülen HOME belleği
+HomeNX could not reserve its measured minimum at startup.									HomeNX açılışta gereken en az belleği ayıramadı.
+What to do									Ne yapmalı
+Disable optional Atmosphere sysmodules at boot, then restart.									Açılışta isteğe bağlı Atmosphère sysmodule'lerini kapat, sonra yeniden başlat.
+HomeNX measures the HOME resource pool; it cannot attribute memory to individual modules.									HomeNX, HOME kaynak havuzunu ölçer; belleği tek tek modüllere ayıramaz.
+Continue to HOME									HOME'a devam et
+Low HOME memory									HOME belleği az
+All cards									Tüm kartlar
+The grid view									Izgara görünümü
+Could not resume the suspended application.									Askıdaki uygulamaya dönülemedi.
+Keep game open and use applet mode									Oyunu açık tut, applet modunu kullan
+24-hour									24 saat
+12-hour									12 saat
+Resume									Devam et
+Get									İndir
+Play									Oyna
+Open									Aç
+Delete this?									Bu silinsin mi?
+Put pictures in sdmc:/config/CardsNX/backgrounds, or take a screenshot.									sdmc:/config/CardsNX/backgrounds klasörüne resim koy ya da ekran görüntüsü al.
+Hekate isn't on the SD card (bootloader/update.bin).									Hekate SD kartta yok (bootloader/update.bin).
+Downloads									İndirilenler
+Search YouTube Music									YouTube Music'te ara
+Song or artist									Şarkı ya da sanatçı
+Now playing									Şimdi çalıyor
+Playlists									Çalma listeleri
+Save current queue as playlist									Sırayı çalma listesi olarak kaydet
+Save playlist									Çalma listesini kaydet
+Playlist name									Çalma listesi adı
+Loading...									Yükleniyor...
+Add to queue									Sıraya ekle
+Back to results									Sonuçlara dön
+Track									Parça
+Play SD video									SD karttaki videoyu oynat
+HomeNX Video is missing from this installation.									Bu kurulumda HomeNX Video yok.
+Nothing playing									Çalan bir şey yok
+Connecting to HomeNX Media...									HomeNX Media'ya bağlanıyor...
+Browse music (X)									Müziğe göz at (X)
+Queue									Sıra
+X Browse									X Göz at
+Queue is empty									Sıra boş
+On									Açık
+Grid card									Izgara kartı
+At the front									Başta
+At the back									Sonda
+A card that opens the grid view									Izgara görünümünü açan bir kart
+One picture behind everything: yours (sdmc:/config/CardsNX/backgrounds) or a screenshot									Her şeyin arkasında tek resim: seninki (sdmc:/config/CardsNX/backgrounds) ya da ekran görüntüsü
+Music player									Müzik çalar
+Downloads can keep playing while you play a game.									İndirilen şarkılar oyun oynarken çalmaya devam edebilir.
+Browse YouTube Music									YouTube Music'e göz at
+Keyboard									Klavye
+The Switch's keyboard: QWERTY, AZERTY or QWERTZ									Switch'in klavyesi: QWERTY, AZERTY ya da QWERTZ
+No homebrew in sdmc:/switch									sdmc:/switch içinde homebrew yok
+Options									Seçenekler
+Rename the folder									Klasörü yeniden adlandır
+Its name									Adı
+Delete the folder									Klasörü sil
+The folder is gone. Its cards are still here.									Klasör silindi. Kartları hâlâ burada.
+Take it out of the folder									Klasörden çıkar
+A new folder with it									Bununla yeni klasör
+A new folder									Yeni klasör
+Nothing here yet									Burada henüz bir şey yok
+Folders									Klasörler
+Could not start the media worker.									Medya işlemi başlatılamadı.
+Music service did not register.									Müzik servisi kaydolmadı.
+This result is no longer available.									Bu sonuç artık yok.
+Music service rejected the track.									Müzik servisi parçayı reddetti.
+Opening stream…									Yayın açılıyor…
+Sent to queue.									Sıraya eklendi.
+HomeNX Media and the menu have different versions. Restart after updating.									HomeNX Media ile menünün sürümleri farklı. Güncelledikten sonra yeniden başlat.
+HomeNX Media returned an incompatible status.									HomeNX Media uyumsuz bir durum döndürdü.
+Switube returned an incompatible library.									Switube uyumsuz bir kitaplık döndürdü.
+Switube returned an oversized library page.									Switube çok büyük bir kitaplık sayfası döndürdü.
