@@ -47,7 +47,6 @@ static bool g_nsReady = false;
 static bool g_ldrShellReady = false;
 static bool g_accountReady = false;
 static bool g_nssuReady = false;
-static bool g_avmReady = false;
 static bool g_psmReady = false;
 static std::atomic<bool> g_sleepInProgress{false};
 
@@ -145,11 +144,8 @@ extern "C" void __appInit(void) {
     if (R_FAILED(rc))
         svcOutputDebugString("[SwitchU-daemon] nssuInitialize FAIL", 37);
 
-    diag::begin("IPC", "avmInitialize BEGIN");
-    rc = diag::end("IPC", "avmInitialize END", avmInitialize());
-    g_avmReady = R_SUCCEEDED(rc);
-    if (R_FAILED(rc))
-        svcOutputDebugString("[SwitchU-daemon] avmInitialize FAIL", 36);
+    // No avm session here: the daemon never uses avm, and avm has very few
+    // sessions. Holding one made sphaira's installer fail with 0x615 (OutOfSessions).
 
     diag::begin("IPC", "psmInitialize BEGIN");
     rc = diag::end("IPC", "psmInitialize END", psmInitialize());
@@ -185,7 +181,7 @@ extern "C" void __appInit(void) {
                     "sdmc:/config/CardsNX/diagnostic-daemon.old");
     switchu::FileLog::open("daemon");
     switchu::FileLog::log("[daemon] __appInit complete (sd mount: 0x%X)", rc);
-    switchu::FileLog::log("[daemon] services time=%d setsys=%d set=%d ns=%d ldr=%d account=%d nssu=%d avm=%d psm=%d hid=%d",
+    switchu::FileLog::log("[daemon] services time=%d setsys=%d set=%d ns=%d ldr=%d account=%d nssu=%d psm=%d hid=%d",
                           switchu::timebudget::syncBootTime() ? 1 : 0,
                           g_setsysReady ? 1 : 0,
                           g_setReady ? 1 : 0,
@@ -193,7 +189,6 @@ extern "C" void __appInit(void) {
                           g_ldrShellReady ? 1 : 0,
                           g_accountReady ? 1 : 0,
                           g_nssuReady ? 1 : 0,
-                          g_avmReady ? 1 : 0,
                           g_psmReady ? 1 : 0,
                           g_hidReady ? 1 : 0);
 
@@ -206,7 +201,6 @@ extern "C" void __appExit(void) {
 
     if (g_hidReady) hidExit();
     if (g_psmReady) psmExit();
-    if (g_avmReady) avmExit();
     if (g_nssuReady) nssuExit();
     if (g_accountReady) accountExit();
     if (g_ldrShellReady) ldrShellExit();
