@@ -34,6 +34,7 @@ public:
 private:
     I18n() = default;
 
+    std::string autoLanguageTag() const; // "auto": Turkish if tr-TR.json is there, else the console's
     static std::string normalizeTag(const std::string& tag);
     std::string buildLanguagePath(const std::string& normalizedTag) const;
 
