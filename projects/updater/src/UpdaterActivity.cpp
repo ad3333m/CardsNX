@@ -213,7 +213,7 @@ void UpdaterActivity::onRender(nxui::Renderer&) {}
 std::vector<std::pair<UpdaterActivity::Action, std::string>> UpdaterActivity::menuFor(int index) const {
     const Item& it = m_items[(size_t)index];
     if (m_confirmDelete)
-        return {{Action::ConfirmDelete, it.app.name + " uygulamasını sil"}, {Action::Cancel, "Sakla"}};
+        return {{Action::ConfirmDelete, it.app.name + " uygulamasını sil"}, {Action::Cancel, "Vazgeç"}};
     std::vector<std::pair<Action, std::string>> out{{Action::Open, "Aç"}};
     if (!m_busy && !it.app.downloadUrl.empty())
         out.push_back({Action::Update, it.row == Row::Update ? "Güncelle: " + it.app.latest

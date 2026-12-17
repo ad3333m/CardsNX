@@ -299,7 +299,7 @@ class Player : public tsl::Gui {
             showError(connection, "Müzik exefs.nsp kontrolü", rc);
         } else {
             installed = true;
-            connection = "Müzik modülü kapalı. YouTube Music'i başlat'ı seç.";
+            connection = "Müzik modülü kapalı: \"YouTube Music'i başlat\" seçeneğine bas.";
         }
         fsFsClose(&sd);
     }
@@ -439,7 +439,7 @@ class Player : public tsl::Gui {
         volume = new tsl::elm::TrackBar("♪");
         volume->setValueChangedListener([this](u8 value) { pendingVolume = value; });
         list->addItem(volume);
-        seek = new tsl::elm::TrackBar("Sar");
+        seek = new tsl::elm::TrackBar("Konum");
         seek->setValueChangedListener([this](u8 value) { pendingSeek = value; });
         list->addItem(seek);
         autoAdvanceItem = row("Sonraki şarkıyı otomatik çal", [this] {
