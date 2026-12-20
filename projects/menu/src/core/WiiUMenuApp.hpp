@@ -221,8 +221,8 @@ private:
     void openCustomButtonAppPicker();
     void openCustomButtonIconPicker();
     void openLockPicturePicker();
-    void openNextendoAppPicker();
-    void activateNextendo();
+    void openOpenPakAppPicker();
+    void activateOpenPak();
     void openToggle();
     void rebuildSidebar();
     SidebarManager::Actions m_sidebarActions;
@@ -330,7 +330,7 @@ private:
     void setLeaveMotionFrozen(bool frozen);
     void updateLeaveSplashHandoff(float dt);
     bool leaveSplashActive() const;
-    // applicationMode: always as an application (Nextendo), whatever the applet-mode flag says.
+    // applicationMode: always as an application, whatever the applet-mode flag says.
     void confirmCloseSuspendedThen(std::function<void()> go, bool applicationMode = false);
     void finishLaunch();
     void drawReturnVeil(nxui::Renderer& ren, float t);
@@ -808,8 +808,6 @@ private:
     bool m_dialogWasActive            = false;
     bool m_suppressNextNavigateSfx    = false;
     bool m_pendingNetConnect          = false;
-    std::future<bool> m_nextendoGet;           // Nextendo's app (Prelude) being downloaded
-    std::atomic<float> m_nextendoProgress{0.f};
     int  m_deferredInitialAssetFrames = 0;
     bool m_deferredStaticTextures = false;
     int  m_deferredProfileFrames = 0;

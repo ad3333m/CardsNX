@@ -266,8 +266,9 @@ void forgetPicture(std::uint64_t id, bool background); // that one comes again
 bool keptBack(std::uint64_t id, const char* ext);      // the one put aside by forgetArt, back in the cache
 
 
-// Players online in Nextendo (nextendo.network) by title, as its site counts them.
-bool nextendoOnline(std::map<std::uint64_t, int>& out);
+// Players online on OpenPak (openpak.org/api/v1/status): Switch players by title,
+// and total Switch players online across the network.
+bool openpakOnline(std::map<std::uint64_t, int>& out, int* totalOut = nullptr);
 int linksolOnline(); // LinkSol (the online network): how many are on it now; -1: no answer
 
 // Starts a game once this app has closed: as an application, through the
@@ -325,9 +326,9 @@ struct ConsoleSettings {
     std::string firmware, atmosphere;
 };
 ConsoleSettings readConsoleSettings();
-// Which network the console loads, as Nextendo's Prelude decides it: 1 Nextendo
-// (Atmosphère's hosts file in use sends Nintendo's servers to Nextendo's), 0 Nintendo.
-int nextendoMode();
+// Which network the console loads: 1 OpenPak (Atmosphère's hosts file carries
+// OpenPak Switch Patcher's redirect block), 0 Nintendo.
+int openpakMode();
 void writeConsoleSettings(const ConsoleSettings& s); // the switches and the sleep times
 
 // Settings > Internet > Connection test, on a worker: the numbers fill in as it goes.

@@ -64,7 +64,7 @@ sdmc:/
 - **Companion app** on your phone: what's playing, the battery, today's play time, start a game, and new
   screenshots come to it by themselves.
 - **Achievements** with medals and points that build your level.
-- **News**, your **profile** with friend codes, **Nextendo** players online, and **Reboot to Hekate** in the
+- **News**, your **profile** with friend codes, **OpenPak** players online, and **Reboot to Hekate** in the
   power menu.
 - **Bug reports** from Settings send your logs straight to the developer.
 - **The lock screen** shows when the console starts or wakes, with a picture and an optional password

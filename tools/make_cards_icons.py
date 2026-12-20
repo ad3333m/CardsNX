@@ -311,19 +311,46 @@ def pad():
     return im
 
 
-def nextendo():
-    # Nextendo's logo as a white glyph, measured from HomeNX's nextendo.png (256 px
-    # -> 96): the ring, an X a little below the middle, and its signal off the
-    # X's top-right arm, inside the ring.
+def openpak():
+    # OpenPak's logo as a white glyph (matching openpak/switch-patcher's icon.svg):
+    # two symmetric C-arcs and two dots rotated -35 degrees.
     im = canvas(); d = ImageDraw.Draw(im)
-    d.ellipse([q(5), q(5), q(91), q(91)], outline=W, width=q(7))
-    stroke = 9
-    for (x0, y0), (x1, y1) in (((30, 35), (62, 67)), ((62, 35), (30, 67))):
-        d.line([(q(x0), q(y0)), (q(x1), q(y1))], fill=W, width=q(stroke))
-        for x, y in ((x0, y0), (x1, y1)):  # round ends
-            d.ellipse([q(x - stroke / 2), q(y - stroke / 2), q(x + stroke / 2), q(y + stroke / 2)], fill=W)
-    for r in (8, 15):
-        d.arc([q(62 - r), q(34.5 - r), q(62 + r), q(34.5 + r)], start=-90, end=0, fill=W, width=q(3.5))
+
+    def cubic(p0, p1, p2, p3, steps=24):
+        pts = []
+        for i in range(1, steps + 1):
+            t = i / steps
+            mt = 1.0 - t
+            x = mt**3 * p0[0] + 3 * mt**2 * t * p1[0] + 3 * mt * t**2 * p2[0] + t**3 * p3[0]
+            y = mt**3 * p0[1] + 3 * mt**2 * t * p1[1] + 3 * mt * t**2 * p2[1] + t**3 * p3[1]
+            pts.append((x, y))
+        return pts
+
+    arm = [(60, 6), (69, 6)]
+    arm += cubic((69, 6), (92, 6), (111, 19), (119, 39))
+    arm.append((92, 39))
+    arm += cubic((92, 39), (86, 32), (78, 29), (68, 29))
+    arm.append((60, 29))
+    arm += cubic((60, 29), (39, 29), (28, 41), (28, 62))
+    arm += [(28, 82), (5, 82), (5, 62)]
+    arm += cubic((5, 62), (5, 28), (26, 6), (60, 6))
+
+    # Map SVG viewBox (-16..144 -> 160x160) into the 96x96 icon canvas (4..92).
+    def map_pt(x, y, angle_deg):
+        rad = math.radians(angle_deg)
+        dx, dy = x - 64.0, y - 64.0
+        rx = 64.0 + dx * math.cos(rad) - dy * math.sin(rad)
+        ry = 64.0 + dx * math.sin(rad) + dy * math.cos(rad)
+        u = (rx + 16.0) / 160.0
+        v = (ry + 16.0) / 160.0
+        return (q(4.0 + u * 88.0), q(4.0 + v * 88.0))
+
+    d.polygon([map_pt(x, y, -35.0) for x, y in arm], fill=W)
+    d.polygon([map_pt(x, y, 145.0) for x, y in arm], fill=W)
+    r = q(10.5 / 160.0 * 88.0)
+    for cx, cy in ((49.0, 64.0), (79.0, 64.0)):
+        px, py = map_pt(cx, cy, -35.0)
+        d.ellipse([px - r, py - r, px + r, py + r], fill=W)
     return im
 
 
@@ -576,7 +603,7 @@ if __name__ == "__main__":
                      ("power", power), ("music", music), ("news", news), ("discord", discord), ("arrows", arrows),
                      ("wifi", wifi), ("airplane", airplane), ("sun", sun), ("speaker", speaker), ("prev", prev),
                      ("next", next_), ("pause", pause), ("repeat", repeat), ("shuffle", shuffle),
-                     ("playlist", playlist), ("moon", moon), ("restart", restart), ("hekate", hekate), ("download", download), ("trash", trash), ("pad", pad), ("nextendo", nextendo),
+                     ("playlist", playlist), ("moon", moon), ("restart", restart), ("hekate", hekate), ("download", download), ("trash", trash), ("pad", pad), ("openpak", openpak),
                      ("menu", menu), ("cube", cube), ("store", store), ("playc", playc), ("folder", folder),
                      ("photo", photo), ("check", check), ("history", history), ("az", az), ("trend", trend),
                      ("order", order), ("sdcard", sdcard), ("search", search)]:

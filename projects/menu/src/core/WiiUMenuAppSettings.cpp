@@ -467,7 +467,7 @@ void WiiUMenuApp::createSettings() {
             i18n.tr("sidebar.theme_shop", "Theme Shop"), i18n.tr("sidebar.settings", "Settings"),
             i18n.tr("sidebar.eshop", "Nintendo eShop"), i18n.tr("sidebar.news", "News"),
             i18n.tr("sidebar.custom", "Custom button"), i18n.tr("sidebar.social", "Social"),
-            "Nextendo", i18n.tr("sidebar.music", "Music"), i18n.tr("sidebar.storage", "Storage"),
+            "OpenPak", i18n.tr("sidebar.music", "Music"), i18n.tr("sidebar.storage", "Storage"),
             i18n.tr("sidebar.mii_maker", "Mii Maker"), i18n.tr("sidebar.toggle", "HomeNX Toggle"), i18n.tr("sidebar.hekate", "Reboot to Hekate"),
             i18n.tr("sidebar.updater", "Homebrew Manager"), i18n.tr("sidebar.none", "None"), // (None: kButtonNone, last)
         });
@@ -485,7 +485,7 @@ void WiiUMenuApp::createSettings() {
     });
     m_settings->onCustomButtonApp([this]() { openCustomButtonAppPicker(); });
     m_settings->onCustomButtonIcon([this]() { openCustomButtonIconPicker(); });
-    m_settings->onNextendoApp([this]() { openNextendoAppPicker(); });
+    m_settings->onOpenPakApp([this]() { openOpenPakAppPicker(); });
     m_settings->onHomePages([this]() { openHomePagesPicker(); });
     m_settings->onDiagnostics([this]() { showDiagnostics(); });
     m_settings->onFontsChange([this]() { m_fontsChanged = true; });
@@ -1773,11 +1773,11 @@ void WiiUMenuApp::openCustomButtonAppPicker() {
     });
 }
 
-// Settings > HomeNX > Nextendo app.
-void WiiUMenuApp::openNextendoAppPicker() {
-    openNroPicker(nxui::I18n::instance().tr("settings.homenx.nextendo_app", "Nextendo app"),
-                  m_config.nextendoPath, std::string(), [this](const std::string& path) {
-        m_config.nextendoPath = path;
+// Settings > HomeNX > OpenPak app.
+void WiiUMenuApp::openOpenPakAppPicker() {
+    openNroPicker(nxui::I18n::instance().tr("settings.homenx.openpak_app", "OpenPak app"),
+                  m_config.openpakPath, std::string(), [this](const std::string& path) {
+        m_config.openpakPath = path;
         m_config.save();
     });
 }

@@ -26,7 +26,7 @@ struct AppConfig {
     int lButton = 0, rButton = 1;      // HomeNX: what L and R open on HOME: 0 Discord, 1 Quick Settings, 2 nothing
     std::string customButtonPath;      // HomeNX: .nro the custom sidebar button launches
     std::string customButtonIcon;      // HomeNX: image for it; empty = the .nro's own icon
-    std::string nextendoPath = "sdmc:/switch/prelude.nro"; // HomeNX: what the Nextendo button opens
+    std::string openpakPath; // HomeNX: optional .nro override for the OpenPak sidebar button (defaults to title 01FE000000000000)
     // 0 = pages slide sideways, 1 = pages swap instantly.
     int pageTransitionMode = 0;
     std::string uiLanguageOverride = "auto";
