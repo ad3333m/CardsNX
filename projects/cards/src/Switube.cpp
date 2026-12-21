@@ -11,16 +11,100 @@
 
 #ifdef SWITCHU_MENU
 #include <switch.h>
+#include <nlohmann/json.hpp>
+#include <fstream>
 #include "smi_commands.hpp"
 #include <nxui/core/ThreadPool.hpp>
 #endif
 
 namespace cards {
 namespace {
+// NXtify background sysmodule IPC protocol ("switify").
+// Binary ABI matches SwitubeIpcStatus / SwitubeIpcBrowse* (216/216/216/144 bytes).
+constexpr const char* kNxtifyServiceName = "switify";
+constexpr std::uint32_t kNxtifyApiMajor = 1u;
+constexpr std::uint32_t kNxtifyCmdPlay = 11u; // SwitifyIpcCommand_Play (Resume)
+constexpr std::uint32_t kNxtifyStateWaitingForCredentials = 1u; // SwitifyServiceState_WaitingForCredentials
+
 template <std::size_t N> std::string bounded(const char (&s)[N]) {
     const auto end = std::find(s, s + N, '\0');
     return {s, end};
 }
+
+#ifdef SWITCHU_MENU
+std::string fnv1aKey(const std::string& url) {
+    std::uint64_t hash = UINT64_C(14695981039346656037);
+    for (unsigned char b : url) {
+        hash ^= b;
+        hash *= UINT64_C(1099511628211);
+    }
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%016llx", static_cast<unsigned long long>(hash));
+    return std::string(buf);
+}
+
+std::string resolveNxtifyCover(const std::string& url) {
+    if (url.empty()) return {};
+    std::string cachePath = "sdmc:/config/NXtify/artwork-cache/" + fnv1aKey(url) + ".img";
+    if (std::FILE* f = std::fopen(cachePath.c_str(), "rb")) {
+        std::fclose(f);
+        return cachePath;
+    }
+    std::ifstream mapFile("sdmc:/config/NXtify/art/map.tsv");
+    if (mapFile.is_open()) {
+        std::string line;
+        while (std::getline(mapFile, line)) {
+            if (line.find(url) != std::string::npos) {
+                const auto tab1 = line.find('\t');
+                if (tab1 != std::string::npos) {
+                    const auto tab2 = line.find('\t', tab1 + 1);
+                    std::string fn = (tab2 != std::string::npos) ? line.substr(tab1 + 1, tab2 - tab1 - 1) : "";
+                    if (!fn.empty()) {
+                        std::string artPath = "sdmc:/config/NXtify/art/" + fn;
+                        if (std::FILE* af = std::fopen(artPath.c_str(), "rb")) {
+                            std::fclose(af);
+                            return artPath;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return url;
+}
+
+std::string readNxtifyArtworkUrl() {
+    std::ifstream file("sdmc:/config/NXtify/current-artwork-url");
+    std::string url;
+    if (file.is_open() && std::getline(file, url)) {
+        while (!url.empty() && (url.back() == '\r' || url.back() == '\n' || url.back() == ' '))
+            url.pop_back();
+    }
+    return url;
+}
+
+void fillFromNxtifySession(Switube::Now& n, std::string& coverUrl) {
+    std::ifstream sessFile("sdmc:/config/NXtify/playback-session.json");
+    if (!sessFile.is_open()) return;
+    try {
+        nlohmann::json j = nlohmann::json::parse(sessFile);
+        if (j.contains("tracks") && j["tracks"].is_array()) {
+            const int idx = j.value("index", 0);
+            const auto& tracks = j["tracks"];
+            if (idx >= 0 && idx < static_cast<int>(tracks.size())) {
+                const auto& trk = tracks[static_cast<std::size_t>(idx)];
+                if (n.track.empty()) n.track = trk.value("name", "");
+                if (n.artist.empty()) n.artist = trk.value("artist", "");
+                if (n.durationMs == 0) n.durationMs = trk.value("duration_ms", 0);
+                if (coverUrl.empty()) coverUrl = trk.value("image", "");
+                if (!n.track.empty()) n.active = true;
+            }
+        }
+        if (n.progressMs == 0 && j.contains("position_ms"))
+            n.progressMs = j.value("position_ms", 0);
+    } catch (...) {}
+}
+#endif
 }
 
 bool Switube::valid(const SwitubeIpcStatus& s) {
@@ -93,6 +177,17 @@ void Switube::setWatching(bool on) {
       m_watching = on;
       m_onlineAbort = !on;
       if (!on) m_requests.clear(); // no delayed buttons after sleep or leaving HOME
+    }
+    m_cv.notify_all();
+}
+void Switube::setUseNxtify(bool on) {
+    if (m_useNxtify.exchange(on) == on) return;
+    m_backendChanged = true;
+    {
+        std::lock_guard<std::mutex> lock(m_mu);
+        m_requests.clear();
+        m_now = {};
+        m_pageNew = false;
     }
     m_cv.notify_all();
 }
@@ -197,6 +292,173 @@ void Switube::run() {
             }
         }
         nextPoll = Clock::now() + std::chrono::milliseconds(500);
+        if (m_backendChanged.exchange(false)) {
+#ifdef HOMENX_NATIVE_YOUTUBE
+            youtube.stop();
+#endif
+            disconnect();
+            startupPending = false;
+            browsing = false;
+            pageGeneration = UINT64_MAX;
+            pageState = UINT32_MAX;
+        }
+        if (m_useNxtify.load()) {
+            if (!serviceIsActive(&service)) {
+                const auto name = smEncodeName(kNxtifyServiceName);
+                u8 registered = 0;
+                Result rc = tipcDispatchInOut(smGetServiceSessionTipc(), 65100, name, registered);
+                if (R_FAILED(rc) || !(registered & 1)) {
+                    Now fallback;
+                    std::string coverUrl = readNxtifyArtworkUrl();
+                    fillFromNxtifySession(fallback, coverUrl);
+                    if (!coverUrl.empty()) fallback.cover = resolveNxtifyCover(coverUrl);
+                    fallback.at = armGetSystemTick();
+                    {
+                        std::lock_guard<std::mutex> lock(m_mu);
+                        m_now = std::move(fallback);
+                    }
+                    if (haveRequest && request.browsing) {
+                        Page page;
+                        page.title = "Spotify";
+                        page.message = "Spotify background service is not running.";
+                        std::lock_guard<std::mutex> lock(m_mu);
+                        m_page = std::move(page);
+                        m_pageNew = true;
+                    } else if (haveRequest) {
+                        error("Spotify background service is not running.");
+                    }
+                    continue;
+                }
+                rc = smGetService(&service, kNxtifyServiceName);
+                u32 version = 0;
+                if (R_SUCCEEDED(rc)) rc = serviceDispatchOut(&service, SwitubeIpcCommand_GetApiVersion, version);
+                if (R_FAILED(rc)) { failed(rc); continue; }
+                if ((version >> 16u) != kNxtifyApiMajor) {
+                    error("Spotify and CardsNX have incompatible IPC versions.");
+                    disconnect();
+                    continue;
+                }
+            }
+            SwitubeIpcStatus status{};
+            Result rc = serviceDispatchOut(&service, SwitubeIpcCommand_GetStatus, status);
+            if (R_FAILED(rc)) { failed(rc); continue; }
+            if (!valid(status)) { error("Spotify returned an incompatible status."); disconnect(); continue; }
+            if (status.service_state == kNxtifyStateWaitingForCredentials && haveRequest) {
+                if (request.browsing) {
+                    Page page;
+                    page.title = "Spotify";
+                    page.message = "Sign in to Spotify in Settings > Sound.";
+                    std::lock_guard<std::mutex> lock(m_mu);
+                    m_page = std::move(page);
+                    m_pageNew = true;
+                } else {
+                    error("Sign in to Spotify in Settings > Sound.");
+                }
+                continue;
+            }
+            if (haveRequest) {
+                if (request.browsing) {
+                    SwitubeIpcBrowseRequest wire{};
+                    wire.generation = request.generation;
+                    wire.index = request.index;
+                    std::snprintf(wire.query, sizeof(wire.query), "%s", request.query.c_str());
+                    u32 wireCommand = SwitubeIpcCommand_BrowseHome;
+                    bool validBrowse = true;
+                    switch (request.browse) {
+                        case Browse::Home: wireCommand = SwitubeIpcCommand_BrowseHome; break;
+                        case Browse::Library: wireCommand = SwitubeIpcCommand_BrowseLibrary; break;
+                        case Browse::Search: wireCommand = SwitubeIpcCommand_BrowseSearch; break;
+                        case Browse::Open: wireCommand = SwitubeIpcCommand_BrowseOpen; break;
+                        case Browse::Back: wireCommand = SwitubeIpcCommand_BrowseBack; break;
+                        case Browse::Play: wireCommand = SwitubeIpcCommand_BrowsePlay; break;
+                        case Browse::Playlists: wireCommand = SwitubeIpcCommand_BrowseLibrary; break;
+                        default: validBrowse = false; break;
+                    }
+                    if (!validBrowse) continue;
+                    rc = serviceDispatchIn(&service, wireCommand, wire);
+                    browsing = true;
+                    pageGeneration = UINT64_MAX;
+                    pageState = UINT32_MAX;
+                } else {
+                    const Now n = decode(status, 0);
+                    u32 value = 0, cmd = 0;
+                    bool input = false;
+                    bool supported = true;
+                    switch (request.cmd) {
+                        case Cmd::PlayPause: cmd = SwitubeIpcCommand_PlayPause; break;
+                        case Cmd::Pause: cmd = SwitubeIpcCommand_Pause; break;
+                        case Cmd::Resume: cmd = kNxtifyCmdPlay; break;
+                        case Cmd::Next: cmd = SwitubeIpcCommand_Next; break;
+                        case Cmd::Previous: cmd = SwitubeIpcCommand_Previous; break;
+                        case Cmd::Shuffle: cmd = SwitubeIpcCommand_SetShuffle; value = !n.shuffle; input = true; break;
+                        case Cmd::Repeat: cmd = SwitubeIpcCommand_SetRepeatMode; value = repeatWire((n.repeat + 1) % 3); input = true; break;
+                        case Cmd::Volume: cmd = SwitubeIpcCommand_SetVolume; value = std::clamp(request.value, 0, 100) * 10; input = true; break;
+                        case Cmd::Seek: cmd = SwitubeIpcCommand_Seek; value = std::max(0, request.value); input = true; break;
+                        case Cmd::PlayQueued:
+                        case Cmd::RemoveQueued:
+                        case Cmd::AutoAdvance:
+                            supported = false;
+                            break;
+                    }
+                    if (!supported) continue;
+                    rc = input ? serviceDispatchIn(&service, cmd, value) : serviceDispatch(&service, cmd);
+                }
+                if (R_FAILED(rc)) { failed(rc); continue; }
+                rc = serviceDispatchOut(&service, SwitubeIpcCommand_GetStatus, status);
+                if (R_FAILED(rc)) { failed(rc); continue; }
+            }
+            auto snapshot = decode(status, armGetSystemTick());
+            std::string coverUrl = readNxtifyArtworkUrl();
+            if (snapshot.track.empty()) fillFromNxtifySession(snapshot, coverUrl);
+            if (!coverUrl.empty()) snapshot.cover = resolveNxtifyCover(coverUrl);
+            snapshot.queueIndex = -1;
+            {
+                std::lock_guard<std::mutex> lock(m_mu);
+                m_now = std::move(snapshot);
+            }
+            if (!browsing) continue;
+            SwitubeIpcBrowseHeader header{};
+            rc = serviceDispatchOut(&service, SwitubeIpcCommand_GetBrowseHeader, header);
+            if (R_FAILED(rc)) { failed(rc); continue; }
+            if (header.struct_size != sizeof(header) || header.abi_version != SWITUBE_IPC_BROWSE_ABI_VERSION) {
+                error("Spotify returned an incompatible library.");
+                browsing = false;
+                continue;
+            }
+            if (header.generation == pageGeneration && header.state == pageState) continue;
+            Page page;
+            page.background = true;
+            page.loading = header.state == SwitubeBrowseState_Loading;
+            page.generation = header.generation;
+            page.depth = header.depth;
+            page.title = bounded(header.title);
+            page.message = bounded(header.message);
+            if (header.state == SwitubeBrowseState_Ready) {
+                if (header.item_count > 64) {
+                    error("Spotify returned an oversized library page.");
+                    browsing = false;
+                    continue;
+                }
+                bool changed = false;
+                for (u32 i = 0; i < header.item_count; ++i) {
+                    SwitubeIpcBrowseItem item{};
+                    rc = serviceDispatchInOut(&service, SwitubeIpcCommand_GetBrowseItem, i, item);
+                    if (R_FAILED(rc) || item.struct_size != sizeof(item) || item.abi_version != SWITUBE_IPC_BROWSE_ABI_VERSION
+                        || item.generation != header.generation) { changed = true; break; }
+                    page.items.push_back(item);
+                }
+                if (R_FAILED(rc)) { failed(rc); continue; }
+                if (changed) continue;
+            }
+            pageGeneration = header.generation;
+            pageState = header.state;
+            {
+                std::lock_guard<std::mutex> lock(m_mu);
+                m_page = std::move(page);
+                m_pageNew = true;
+            }
+            continue;
+        }
 #ifdef HOMENX_NATIVE_YOUTUBE
         const bool onlinePlayback = haveRequest && request.browsing &&
             (request.browse == Browse::OnlinePlay || request.browse == Browse::OnlineQueue);

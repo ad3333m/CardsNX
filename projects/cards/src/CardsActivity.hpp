@@ -7,6 +7,7 @@
 #include <switchu/lock_screen_policy.hpp>
 #include "Switube.hpp"
 #include "Spotify.hpp"
+#include "NxtifyAuth.hpp"
 
 #include <nxui/Activity.hpp>
 #include <nxui/core/Font.hpp>
@@ -421,6 +422,15 @@ private:
     std::string m_spQrText;
     std::vector<std::uint8_t> m_spQr;
     int m_spQrSize = 0;
+    // NXtify pairing & service setup (no NXtify.nro required).
+#ifdef SWITCHU_MENU
+    NxtifyAuth m_nxtifyAuth;
+#endif
+    bool m_nxtifyPairOpen = false;
+    void openNxtifyPair();
+    void closeNxtifyPair();
+    void updateNxtifyPair();
+    void drawNxtifyPair(nxui::Renderer& r);
     void switubeDo(Switube::Cmd c, int value = 0);
     float switubePos() const;
     void updateSwitube();
