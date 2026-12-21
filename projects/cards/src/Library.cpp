@@ -1,4 +1,5 @@
 #include "Library.hpp"
+#include "OpenpakStatus.hpp"
 #include "Settings.hpp"
 
 #include <switch.h>
@@ -58,7 +59,6 @@ namespace {
 constexpr const char* kCacheDir = "sdmc:/config/CardsNX/cards";
 constexpr const char* kSettings = "sdmc:/config/CardsNX/home.json";
 constexpr const char* kSteamGridDb = "https://www.steamgriddb.com/api/v2";
-constexpr const char* kNextendo = "https://nextendo.network";
 
 std::string hexId(std::uint64_t id) {
     char buf[17];
@@ -1890,9 +1890,6 @@ bool removedNotice(const std::uint8_t* rgba, int w, int h) {
     return near * 10 > kSteps * kSteps * 8;
 }
 
-// As nextendo.network's own pages count them (assets/js/*-counts.js): the
-// service's list, Nintendo Classics from its catalogue, and the games with
-// their own servers.
 int linksolOnline() {
     std::string body; // (public: no token)
     if (get("https://linksol.doughston.dev/api/v1/inklink/public/online", body) != 200) return -1;
@@ -1904,53 +1901,12 @@ int linksolOnline() {
     }
 }
 
-bool nextendoOnline(std::map<std::uint64_t, int>& out) {
+// Live Switch player counts from OpenPak's public status endpoint
+// (https://openpak.org/api/v1/status).
+bool openpakOnline(std::map<std::uint64_t, int>& out, int* totalOut) {
     std::string body;
-    auto readCounts = [&out](const nlohmann::json& counts, bool onlyNew) {
-        if (!counts.is_object()) return;
-        for (auto it = counts.begin(); it != counts.end(); ++it) {
-            if (!it.value().is_number_integer()) continue;
-            const std::uint64_t id = std::strtoull(it.key().c_str(), nullptr, 16);
-            if (id && (!onlyNew || !out.count(id))) out[id] = it.value().get<int>();
-        }
-    };
-    out.clear();
-    bool any = false;
-    if (get(std::string(kNextendo) + "/api/online-counts", body) == 200) {
-        try {
-            readCounts(nlohmann::json::parse(body).value("counts", nlohmann::json::object()), false);
-            any = true;
-        } catch (...) {
-        }
-    }
-    if (get(std::string(kNextendo) + "/service-catalog/v1/online-counts", body) == 200) {
-        try {
-            readCounts(nlohmann::json::parse(body).value("counts", nlohmann::json::object()), true);
-            any = true;
-        } catch (...) {
-        }
-    }
-    static const struct { const char* path; std::uint64_t id; bool needsOnline; } kOwn[] = {
-        {"/game-stats/sm3dw", 0x010028600EBDA000ULL, false},
-        {"/game-stats/jamboree", 0x0100965017338000ULL, true},
-        {"/game-stats/stardew", 0x0100E65002BB8000ULL, true},
-        {"/game-stats/kirby", 0x0100A8E016236000ULL, true},
-        {"/game-stats/justdance22", 0x0100EA6014BB8000ULL, true},
-        {"/game-stats/uno-count", 0x0100B6E012EBE000ULL, false},
-    };
-    for (const auto& own : kOwn) {
-        if (get(std::string(kNextendo) + own.path, body) != 200) continue;
-        try {
-            const auto j = nlohmann::json::parse(body);
-            if (own.needsOnline && !j.value("online", false)) continue;
-            if (j.contains("connected") && j["connected"].is_number_integer()) {
-                out[own.id] = j["connected"].get<int>();
-                any = true;
-            }
-        } catch (...) {
-        }
-    }
-    return any;
+    if (get(std::string(kOpenPakBaseUrl) + kOpenPakStatusPath, body) != 200) return false;
+    return parseOpenpakStatus(body, out, totalOut);
 }
 
 namespace {
@@ -2276,8 +2232,8 @@ ConsoleSettings readConsoleSettings() {
     return s;
 }
 
-int nextendoMode() {
-    bool emu = false; // emuMMC: Atmosphère reads hosts/emummc*.txt, else hosts/sysmmc.txt
+int openpakMode() {
+    bool emu = false; // emuMMC: Atmosphère reads hosts/emummc*.txt, else hosts/sysmmc.txt / default.txt
     if (R_SUCCEEDED(splInitialize())) {
         u64 v = 0;
         if (R_SUCCEEDED(splGetConfig(static_cast<SplConfigItem>(65007), &v))) emu = v != 0;
@@ -2295,7 +2251,7 @@ int nextendoMode() {
         std::string text(64 * 1024, '\0');
         in.read(&text[0], static_cast<std::streamsize>(text.size()));
         text.resize(static_cast<size_t>(in.gcount()));
-        if (text.find("51.178.29.194") != std::string::npos || text.find("3.135.232.168") != std::string::npos) return 1;
+        if (hasOpenpakHostsMarker(text)) return 1;
     }
     return 0;
 }

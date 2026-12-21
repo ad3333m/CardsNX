@@ -48,7 +48,7 @@ public:
     void onGlassEffectsChange(BoolCb cb) { m_glassEffectsCb = std::move(cb); }
     void onCustomButtonApp(VoidCb cb) { m_customAppCb = std::move(cb); }
     void onCustomButtonIcon(VoidCb cb) { m_customIconCb = std::move(cb); }
-    void onNextendoApp(VoidCb cb) { m_nextendoAppCb = std::move(cb); }
+    void onOpenPakApp(VoidCb cb) { m_openpakAppCb = std::move(cb); }
     void onHomePages(VoidCb cb) { m_homePagesCb = std::move(cb); }
     void onDiagnostics(VoidCb cb) { m_diagnosticsCb = std::move(cb); }
     void onLockPassword(VoidCb cb) { m_lockPasswordCb = std::move(cb); }
@@ -163,7 +163,7 @@ private:
     BoolCb m_glassEffectsCb;
     VoidCb m_customAppCb;
     VoidCb m_customIconCb;
-    VoidCb m_nextendoAppCb;
+    VoidCb m_openpakAppCb;
     VoidCb m_homePagesCb;
     VoidCb m_diagnosticsCb;
     VoidCb m_lockPasswordCb, m_lockPasswordOffCb, m_rescanCb;

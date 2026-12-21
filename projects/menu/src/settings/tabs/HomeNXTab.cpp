@@ -113,13 +113,13 @@ SettingsScreen::Tab settings::tabs::HomeNXTab::build(SettingsScreen& screen) {
     }
     {
         SettingItem it;
-        it.label = i18n.tr("settings.homenx.nextendo_app", "Nextendo app");
+        it.label = i18n.tr("settings.homenx.openpak_app", "OpenPak app");
         it.buttonLabel = i18n.tr("button.choose", "Choose");
-        it.description = i18n.tr("settings.homenx.nextendo_app_desc",
-            "The .nro the Nextendo sidebar button opens (sdmc:/switch/prelude.nro to start with). "
-            "It always runs as an application. Put the button in a spot below.");
+        it.description = i18n.tr("settings.homenx.openpak_app_desc",
+            "Optional .nro for the OpenPak sidebar button (otherwise opens OpenPak Switch Patcher). "
+            "Put the button in a spot below.");
         it.type = ItemType::Action;
-        it.onChange = [&screen](SettingItem&) { if (screen.m_nextendoAppCb) screen.m_nextendoAppCb(); };
+        it.onChange = [&screen](SettingItem&) { if (screen.m_openpakAppCb) screen.m_openpakAppCb(); };
         t.items.push_back(std::move(it));
     }
     {
@@ -172,7 +172,7 @@ SettingsScreen::Tab settings::tabs::HomeNXTab::build(SettingsScreen& screen) {
                     for (auto& row : tab.items)
                         if (row.type == ItemType::Selector && row.label == otherLabel)
                             row.intVal = previous;
-            } // else it wasn't on the sidebar (Nextendo): it replaces this spot's button
+            } // else it wasn't on the sidebar (OpenPak): it replaces this spot's button
             order[(std::size_t)slot] = self.intVal;
             if (screen.m_sidebarOrderCb) screen.m_sidebarOrderCb(order);
         };

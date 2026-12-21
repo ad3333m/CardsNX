@@ -58,7 +58,7 @@ struct Settings {
     bool musicInGames = true; // YouTube Music keeps playing when a game starts (Settings > Sound)
     bool sounds = true;
     int soundVolume = 80;     // 0..100
-    bool players = true;      // Nextendo's green dots
+    bool players = true;      // OpenPak's green dots
     bool motion = true;       // animations (off: things move straight to place)
     bool bgMotion = true;     // the background art drifts
     int startPage = 0;        // (old: the page order's first is where it opens now)

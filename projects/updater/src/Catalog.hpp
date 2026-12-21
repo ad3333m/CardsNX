@@ -31,7 +31,7 @@ void findUpdates(std::vector<App>& apps, std::atomic<int>& done,
 bool installUpdate(const App& app, std::atomic<float>& progress, std::string& error,
                    const std::atomic<bool>* stop = nullptr);
 
-// A file from the web to `to` (through a .part file); HomeNX's Nextendo button.
+// A file from the web to `to` (through a .part file).
 bool downloadFile(const std::string& url, const std::string& to, std::atomic<float>& progress, std::string& error,
                   const std::atomic<bool>* stop = nullptr);
 

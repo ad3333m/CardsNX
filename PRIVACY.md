@@ -25,7 +25,7 @@ HomeNX only connects to the internet for what you use, straight from your consol
 | Discord | when you sign in and use Discord | your token and messages, as with any Discord client |
 | YouTube Music | when you browse, stream, or download in CardsNX | searches and playback requests |
 | SteamGridDB, GameTDB, nlib.cc | game pictures | game names or IDs, your SteamGridDB key |
-| Nextendo | the green "playing online" dots | the request |
+| OpenPak | the green "playing online" dots | the request |
 | ip-api, Open-Meteo | the weather widget | your IP address (for your town), then that town's location |
 | Nintendo's Mii Studio | Mii pictures | the Mii's look |
 | jsDelivr | emoji in Discord | which emoji |

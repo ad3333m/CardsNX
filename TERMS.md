@@ -29,7 +29,7 @@ with HomeNX:
 - **Spotify**: the player uses Spotify's Web API through a Spotify app (a Client ID). Spotify only lets Premium
   accounts use the playback buttons.
 - **SteamGridDB**, **GameTDB**, **nlib.cc**: pictures for your games. They belong to the people who made them.
-- **Nextendo**, **Open-Meteo**, **ip-api**, **Nintendo's Mii Studio**, **GitHub**: player counts, weather, Mii
+- **OpenPak**, **Open-Meteo**, **ip-api**, **Nintendo's Mii Studio**, **GitHub**: player counts, weather, Mii
   pictures and updates.
 
 ## Not affiliated with Nintendo

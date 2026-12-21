@@ -30,7 +30,6 @@
 #include <unordered_set>
 #include <fstream>
 #include <filesystem>
-#include "../../../updater/src/Catalog.hpp" // updater::downloadFile (Nextendo's app)
 #include <nlohmann/json.hpp>
 #include <nxui/widgets/GlassPanel.hpp>
 #include <system_error>
@@ -1510,39 +1509,11 @@ void WiiUMenuApp::activateCustomButton() {
 #endif
 }
 
-// The Nextendo button: its .nro (Settings > HomeNX > Nextendo app), always as an
-// application, never the Album.
-void WiiUMenuApp::activateNextendo() {
+// The OpenPak button: launches OpenPak Switch Patcher (installed HOME title
+// 01FE000000000000), or an optional custom .nro chosen in Settings > HomeNX > OpenPak app.
+void WiiUMenuApp::activateOpenPak() {
     auto& i18n = nxui::I18n::instance();
-    std::string path = m_config.nextendoPath;
-    std::error_code ec;
-    // Prelude's releases are nextendo.nro now; not there at all, it's downloaded
-    // (then this runs again).
-    constexpr const char* kNextendoNro = "sdmc:/switch/nextendo.nro";
-    if ((path.empty() || !std::filesystem::exists(path, ec)) && std::filesystem::exists(kNextendoNro, ec)) {
-        path = m_config.nextendoPath = kNextendoNro;
-        m_config.save();
-    }
-    if ((path.empty() || !std::filesystem::exists(path, ec)) && !m_nextendoGet.valid()) {
-        m_nextendoProgress = 0.f;
-        m_nextendoGet = std::async(std::launch::async, [this, kNextendoNro]() {
-            std::string error;
-            return updater::downloadFile(
-                "https://github.com/NextendoNetwork/Prelude-Nextendo/releases/latest/download/nextendo.nro", kNextendoNro,
-                m_nextendoProgress, error);
-        });
-        if (m_dialog) {
-            m_audio.playSfx(Sfx::ModalShow);
-            m_dialog->show(i18n.tr("nextendo.getting_title", "Getting Nextendo"),
-                           i18n.tr("nextendo.getting_body",
-                                   "Its app (Prelude, 25 MB) isn't on the SD card, so HomeNX is downloading it. "
-                                   "It opens when it's here."),
-                           {{i18n.tr("button.ok", "OK"), [] {}, true}}, 0, {});
-            focusManager().setFocus(m_dialog.get());
-        }
-        return;
-    }
-    if (m_nextendoGet.valid()) return; // still downloading
+    constexpr std::uint64_t kOpenPakPatcherTitleId = 0x01FE000000000000ULL;
     auto explain = [this, &i18n](const std::string& title, const std::string& body) {
         if (!m_dialog) return;
         m_audio.playSfx(Sfx::ModalShow);
@@ -1552,45 +1523,81 @@ void WiiUMenuApp::activateNextendo() {
                        0, {});
         focusManager().setFocus(m_dialog.get());
     };
-    if (path.empty() || !std::filesystem::exists(path, ec)) {
-        explain(i18n.tr("nextendo.missing_title", "Nextendo isn't there"),
-                i18n.tr("nextendo.missing_body", "HomeNX looked for") + " " + path + ". "
-                    + i18n.tr("nextendo.choose", "Choose its .nro in Settings > HomeNX > Nextendo app."));
-        return;
-    }
+
+    const std::string path = m_config.openpakPath;
+    std::error_code ec;
+    if (!path.empty() && std::filesystem::exists(path, ec)) {
 #ifdef SWITCHU_MENU
-    if (!loaderReadyOrExplain()) return;
-    const std::uint64_t host = homebrewHostTitleId();
-    if (host == 0) {
-        explain(i18n.tr("nextendo.no_host_title", "Nextendo needs a game"),
-                i18n.tr("nextendo.no_host_body",
-                        "It runs as an application, which borrows an installed game to run in. "
-                        "Install any game, then try again."));
+        if (!loaderReadyOrExplain()) return;
+        const std::uint64_t host = homebrewHostTitleId();
+        if (host == 0) {
+            explain(i18n.tr("openpak.no_host_title", "OpenPak needs a game"),
+                    i18n.tr("openpak.no_host_body",
+                            "It runs as an application, which borrows an installed game to run in. "
+                            "Install any game, then try again."));
+            return;
+        }
+        if (!std::filesystem::exists("sdmc:/switch/CardsNX/bin/hbl/main", ec)) {
+            explain(i18n.tr("openpak.no_hbl_title", "Application mode isn't set up"),
+                    i18n.tr("openpak.no_hbl_body",
+                            "It needs Atmosphere's hbl.nsp in sdmc:/atmosphere/. Restart the console after "
+                            "putting it back."));
+            return;
+        }
+        confirmCloseSuspendedThen([this, path, host] {
+            leaveThen([this, path, host] {
+                if (m_launcher.launchNro(path, host, activeProfileUid(), /*applicationOnly=*/true)) return;
+                DebugLog::log("[openpak] application mode didn't start");
+                m_fadeTarget = 0.f; // stay in HOME
+                if (!m_dialog) return;
+                auto& tr = nxui::I18n::instance();
+                m_dialog->show(tr.tr("openpak.failed_title", "OpenPak didn't start"),
+                               tr.tr("openpak.failed_body", "It only runs as an application, and that didn't start."),
+                               {{tr.tr("button.ok", "OK"), [] {}, true}}, 0, {});
+                focusManager().setFocus(m_dialog.get());
+            });
+        }, /*applicationMode=*/true);
+#else
+        m_audio.playSfx(Sfx::LaunchGame);
+        fadeOutThen([this, path] { m_launcher.launchNro(path); });
+#endif
         return;
     }
-    if (!std::filesystem::exists("sdmc:/switch/CardsNX/bin/hbl/main", ec)) {
-        explain(i18n.tr("nextendo.no_hbl_title", "Application mode isn't set up"),
-                i18n.tr("nextendo.no_hbl_body",
-                        "It needs Atmosphere's hbl.nsp in sdmc:/atmosphere/. Restart the console after "
-                        "putting it back."));
+
+    bool patcherInstalled = false;
+    for (const AppEntry& app : m_allApps) {
+        if (app.titleId == kOpenPakPatcherTitleId && app.isLaunchable()) {
+            patcherInstalled = true;
+            break;
+        }
+    }
+    if (!patcherInstalled) {
+        explain(i18n.tr("openpak.missing_title", "OpenPak isn't installed"),
+                i18n.tr("openpak.missing_body",
+                        "Install OpenPak Switch Patcher from openpak.org, or choose an .nro in "
+                        "Settings > HomeNX > OpenPak app."));
         return;
     }
-    confirmCloseSuspendedThen([this, path, host] {
-        leaveThen([this, path, host] {
-            if (m_launcher.launchNro(path, host, activeProfileUid(), /*applicationOnly=*/true)) return;
-            DebugLog::log("[nextendo] application mode didn't start");
-            m_fadeTarget = 0.f; // stay in HOME
-            if (!m_dialog) return;
-            auto& tr = nxui::I18n::instance();
-            m_dialog->show(tr.tr("nextendo.failed_title", "Nextendo didn't start"),
-                           tr.tr("nextendo.failed_body", "It only runs as an application, and that didn't start."),
-                           {{tr.tr("button.ok", "OK"), [] {}, true}}, 0, {});
-            focusManager().setFocus(m_dialog.get());
-        });
-    }, /*applicationMode=*/true);
+
+    auto launchPatcher = [this] {
+        if (m_launcher.requestLaunch(kOpenPakPatcherTitleId, activeProfileUid())) {
+            m_launcher.closeForLaunch();
+            return;
+        }
+        DebugLog::log("[openpak] failed to launch OpenPak Switch Patcher");
+        m_fadeTarget = 0.f;
+        if (!m_dialog) return;
+        auto& tr = nxui::I18n::instance();
+        m_dialog->show(tr.tr("openpak.failed_title", "OpenPak didn't start"),
+                       tr.tr("openpak.patcher_failed_body", "OpenPak Switch Patcher couldn't be started."),
+                       {{tr.tr("button.ok", "OK"), [] {}, true}}, 0, {});
+        focusManager().setFocus(m_dialog.get());
+    };
+#ifdef SWITCHU_MENU
+    confirmCloseSuspendedThen([this, launchPatcher] { leaveThen(launchPatcher); });
 #else
     m_audio.playSfx(Sfx::LaunchGame);
-    fadeOutThen([this, path] { m_launcher.launchNro(path); });
+    fadeOutThen(launchPatcher);
 #endif
 }
 
@@ -5081,7 +5088,7 @@ void WiiUMenuApp::buildGrid() {
     // Controllers opens Settings > Controllers (Change Grip/Order, Find, ...).
     sidebarActions.onMiiEditor = [this]() { openDiscordPanel(); }; // the Mii Editor is in Social now
     sidebarActions.onCustom = [this]() { activateCustomButton(); };
-    sidebarActions.onNextendo = [this]() { activateNextendo(); };
+    sidebarActions.onOpenPak = [this]() { activateOpenPak(); };
     // HomeNX: more buttons to place from Settings > HomeNX > Sidebar buttons.
     sidebarActions.onMusic = [this]() {
         openQuickSettings();
@@ -6463,20 +6470,6 @@ void WiiUMenuApp::onUpdateAwake(float dt) {
         m_pendingNetConnect = false;
         leaveThen([this]() { m_launcher.launchNetConnect(); });
         return;
-    }
-    // Nextendo's app arrived (the Nextendo button downloaded it): it opens.
-    if (m_nextendoGet.valid() && m_nextendoGet.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        if (m_nextendoGet.get()) {
-            m_config.nextendoPath = "sdmc:/switch/nextendo.nro";
-            m_config.save();
-            activateNextendo();
-        } else if (m_dialog) {
-            auto& tr = nxui::I18n::instance();
-            m_dialog->show(tr.tr("nextendo.get_failed_title", "Nextendo didn't download"),
-                           tr.tr("nextendo.get_failed_body", "Check the internet connection, then try again."),
-                           {{tr.tr("button.ok", "OK"), [] {}, true}}, 0, {});
-            focusManager().setFocus(m_dialog.get());
-        }
     }
 
 #ifdef SWITCHU_MENU

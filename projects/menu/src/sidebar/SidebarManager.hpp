@@ -20,7 +20,7 @@ public:
         kButtonSphaira = 0, kButtonMii = 1, kButtonControllers = 2, kButtonSleep = 3,
         kButtonThemeShop = 4, kButtonSettings = 5, kButtonEshop = 6, kButtonNews = 7,
         kButtonCustom = 8, kButtonFriends = 9,
-        kButtonNextendo = 10, // opens Nextendo (prelude.nro); placed from Settings
+        kButtonOpenPak = 10,  // opens OpenPak Switch Patcher (01FE000000000000) or a chosen .nro; placed from Settings
         kButtonMusic = 11,    // HomeNX: the music player (Quick Settings' playlist)
         kButtonStorage = 12,  // HomeNX: Settings > Storage (data management)
         kButtonMiiMaker = 13, // HomeNX: Social > Miis, HomeNX's own Mii Maker
@@ -48,7 +48,7 @@ public:
         std::function<void()> onNews;
         std::function<void()> onCustom; // the button you set up in Settings > HomeNX
         std::function<void()> onFriends;
-        std::function<void()> onNextendo;
+        std::function<void()> onOpenPak;
         std::function<void()> onMusic;
         std::function<void()> onStorage;
         std::function<void()> onMiiMaker;

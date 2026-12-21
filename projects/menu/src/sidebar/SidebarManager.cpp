@@ -89,7 +89,7 @@ void SidebarManager::build(nxui::GpuDevice& gpu, nxui::Renderer& ren,
         {kButtonNews, "sidebar.news", "News", actions.onNews},
         {kButtonCustom, "sidebar.custom", "Empty", actions.onCustom},
         {kButtonFriends, "sidebar.social", "Social", actions.onFriends},
-        {kButtonNextendo, "sidebar.nextendo", "Nextendo", actions.onNextendo},
+        {kButtonOpenPak, "sidebar.openpak", "OpenPak", actions.onOpenPak},
         {kButtonMusic, "sidebar.music", "Music", actions.onMusic},
         {kButtonStorage, "sidebar.storage", "Storage", actions.onStorage},
         {kButtonMiiMaker, "sidebar.mii_maker", "Mii Maker", actions.onMiiMaker},
@@ -280,7 +280,7 @@ void SidebarManager::loadAssets(nxui::GpuDevice& gpu, nxui::Renderer& ren,
     static const char* iconFiles[] = {
         "sphaira.png", "discord.png", "controller.png", "power.png", "themes.png", "settings.png",
         "eshop.png", "news.png", nullptr /* custom: setCustomButton */, "friends.png",
-        "nextendo.png", "music_player.png", "storage.png", "mii_editor.png", "toggle.png", "hekate.png", "manager.png",
+        "openpak.png", "music_player.png", "storage.png", "mii_editor.png", "toggle.png", "hekate.png", "manager.png",
     };
     if ((int)m_icons.size() != kSidebarIconCount)
         m_icons.resize(kSidebarIconCount);

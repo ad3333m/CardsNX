@@ -1563,7 +1563,7 @@ static void clearAutoAppletFlag() {
     }
 }
 
-// The menu sets this for homebrew that must run as an application (Nextendo):
+// The menu sets this for homebrew that must run as an application:
 // if that fails, back to HOME, never the Album (applet mode).
 static constexpr const char* kApplicationOnlyFlag = "sdmc:/config/CardsNX/homebrew_application_only";
 

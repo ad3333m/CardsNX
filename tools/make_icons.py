@@ -211,41 +211,52 @@ def sphaira():
     return im
 
 
-def nextendo():
-    # Nextendo (prelude.nro): rainbow ring, dark disc, red X, blue signal arcs.
-    import colorsys
+def openpak():
+    # OpenPak (Switch Patcher): dark disc with OpenPak's teal (#53d3c4) and white mark.
+    import math
     im = canvas()
-    c, R = p(256), p(232)
-    ring = Image.new("RGBA", (N, N), (0, 0, 0, 0))
-    rd = ImageDraw.Draw(ring)
-    for a in range(360):  # hue runs clockwise from red at the top
-        r, g, b = colorsys.hsv_to_rgb(a / 360.0, 0.95, 1.0)
-        rd.pieslice([c - R, c - R, c + R, c + R], a - 90, a - 89 + 1.5, fill=(int(r * 255), int(g * 255), int(b * 255), 255))
-    mask = Image.new("L", (N, N), 0)
-    md = ImageDraw.Draw(mask)
-    md.ellipse([c - R, c - R, c + R, c + R], fill=255)
-    inner = p(200)
-    md.ellipse([c - inner, c - inner, c + inner, c + inner], fill=0)
-    im.paste(ring, (0, 0), mask)
     d = ImageDraw.Draw(im)
-    d.ellipse([c - inner, c - inner, c + inner, c + inner], fill=(225, 20, 40))      # red rim
-    disc = p(186)
-    d.ellipse([c - disc, c - disc, c + disc, c + disc], fill=(43, 34, 38))
-    # The X, with round ends.
-    w, h = p(44), p(82)
-    red = (229, 24, 44)
-    xc, yc = c - p(10), c + p(16)
-    for (x0, y0, x1, y1) in [(-1, -1, 1, 1), (1, -1, -1, 1)]:
-        a0 = (xc + x0 * h, yc + y0 * h)
-        a1 = (xc + x1 * h, yc + y1 * h)
-        d.line([a0, a1], fill=red, width=w)
-        for (x, y) in (a0, a1):
-            d.ellipse([x - w / 2, y - w / 2, x + w / 2, y + w / 2], fill=red)
-    # Two signal arcs at the top right.
-    blue = (30, 144, 232)
-    ox, oy = xc + h, yc - h  # from the tip of the X's upper-right arm
-    for rr in (p(54), p(92)):
-        d.arc([ox - rr, oy - rr, ox + rr, oy + rr], -88, -2, fill=blue, width=p(15))
+    c, R = p(256), p(232)
+    teal = (83, 211, 196)
+    white = (255, 255, 255)
+    d.ellipse([c - R, c - R, c + R, c + R], fill=(22, 28, 38))
+    d.ellipse([c - R, c - R, c + R, c + R], outline=teal, width=p(14))
+
+    def cubic(p0, p1, p2, p3, steps=28):
+        pts = []
+        for i in range(1, steps + 1):
+            t = i / steps
+            mt = 1.0 - t
+            x = mt**3 * p0[0] + 3 * mt**2 * t * p1[0] + 3 * mt * t**2 * p2[0] + t**3 * p3[0]
+            y = mt**3 * p0[1] + 3 * mt**2 * t * p1[1] + 3 * mt * t**2 * p2[1] + t**3 * p3[1]
+            pts.append((x, y))
+        return pts
+
+    arm = [(60, 6), (69, 6)]
+    arm += cubic((69, 6), (92, 6), (111, 19), (119, 39))
+    arm.append((92, 39))
+    arm += cubic((92, 39), (86, 32), (78, 29), (68, 29))
+    arm.append((60, 29))
+    arm += cubic((60, 29), (39, 29), (28, 41), (28, 62))
+    arm += [(28, 82), (5, 82), (5, 62)]
+    arm += cubic((5, 62), (5, 28), (26, 6), (60, 6))
+
+    # Map SVG viewBox (-16..144 -> 160x160) centered in the 512px disc (inset 76..436).
+    def map_pt(x, y, angle_deg):
+        rad = math.radians(angle_deg)
+        dx, dy = x - 64.0, y - 64.0
+        rx = 64.0 + dx * math.cos(rad) - dy * math.sin(rad)
+        ry = 64.0 + dx * math.sin(rad) + dy * math.cos(rad)
+        u = (rx + 16.0) / 160.0
+        v = (ry + 16.0) / 160.0
+        return (p(76.0 + u * 360.0), p(76.0 + v * 360.0))
+
+    d.polygon([map_pt(x, y, -35.0) for x, y in arm], fill=teal)
+    d.polygon([map_pt(x, y, 145.0) for x, y in arm], fill=white)
+    r = p(10.5 / 160.0 * 360.0)
+    for (cx, cy), col in (((49.0, 64.0), teal), ((79.0, 64.0), white)):
+        px, py = map_pt(cx, cy, -35.0)
+        d.ellipse([px - r, py - r, px + r, py + r], fill=col)
     return im
 
 
@@ -396,7 +407,7 @@ def manager_button():
 
 if __name__ == "__main__":
     save(sphaira(), "romfs/icons/sphaira.png", 512)  # sharp at the launch card's size too
-    save(nextendo(), "romfs/icons/nextendo.png")
+    save(openpak(), "romfs/icons/openpak.png")
     save(music_player(), "romfs/icons/music_player.png")
     save(storage(), "romfs/icons/storage.png")
     save(toggle_button(), "romfs/icons/toggle.png")

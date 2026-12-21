@@ -42,7 +42,7 @@ namespace cards {
 
 // CardsNX: a HOME screen. A row of box-art cards over the chosen game's art, a
 // status bar on top (menu, Discord, sort, a pill with you, the time, battery,
-// free space and Nextendo players, notifications, music, power, settings) and
+// free space and OpenPak players, notifications, music, power, settings) and
 // a glass panel with the game's details and Play below. Three pages: Games,
 // Homebrew (.nro apps and NRO forwarders) and Nintendo (News or Switch Online,
 // eShop, Album, ...).
@@ -955,8 +955,9 @@ private:
     void startSdTest();
     bool m_statusFresh = false;
     int m_unread = 0;
-    std::map<std::uint64_t, int> m_players; // Nextendo, by title
+    std::map<std::uint64_t, int> m_players; // OpenPak, by title
     int m_playersTotal = -1;                 // -1: not known yet
+    bool m_playersFromLinksol = false;       // true when m_playersTotal came from LinkSol
     nxui::Rect m_userHit{}, m_playersHit{};  // in the pill, for touch
     std::future<bool> m_browserJob;          // BrowseNX downloading
 
@@ -1022,21 +1023,18 @@ private:
     QuickStatus m_quick;
     // Settings > Internet, Controllers, Console.
     ConsoleSettings m_console;
-    int m_nextendoMode = 0;  // 1: Nextendo mode is on (Settings > Nextendo)
+    int m_openpakMode = 0;   // 1: OpenPak mode is active
     // What Settings and Quick Settings show of the console, read on a thread:
     // on the screen's thread, opening Settings froze for 2-5 s while HOME's
     // start-up kept the system busy (perf.log, build 173).
     struct Facts {
         ConsoleSettings console;
-        int nextendo = 0;
+        int openpak = 0;
         QuickStatus quick;
     };
     std::future<Facts> m_factsJob;
     void readFactsLater();
     void takeFacts(bool wait); // wait: a row is about to change them, so the real ones first
-    void openNextendo(int mode); // Prelude, Nextendo's app, which switches it (-1: just open it)
-    std::future<bool> m_nxGetJob; // Prelude being downloaded (it wasn't on the SD card)
-    int m_nxGetMode = -1;
     std::shared_ptr<NetTest> m_netTest;
     std::future<void> m_netTestJob, m_findJob;
     void startConnectionTest();
@@ -1077,21 +1075,23 @@ private:
     int m_sheetSec = 0, m_sheetRow = 0;
     float m_sheetIn = 0.f, m_sheetRowsIn = 1.f, m_sheetScroll = 0.f;
 
-    // The workers: pictures (three at a time), Nextendo's counts, the status bar.
+    // The workers: pictures (three at a time), OpenPak's counts, the status bar.
     std::vector<std::thread> m_threads;
     std::mutex m_mu;
     std::condition_variable m_cv;
     std::deque<Job> m_jobs;
     std::vector<Done> m_done;
     std::map<std::uint64_t, int> m_playersIn;
-    int m_linksolIn = -1; // LinkSol's players online (the top bar's count; -1: not known, Nextendo's games added up)
+    int m_linksolIn = -1;      // LinkSol's players online (the top bar's count; -1: not known, OpenPak's count used)
+    int m_playersTotalIn = -1; // OpenPak's Switch players online (fallback when LinkSol didn't answer)
     bool m_playersFresh = false;
     bool m_quit = false;
     // The console sleeps (set under m_mu, then m_cv told): the workers stop
-    // reading the bar's state and asking Nextendo, and only wait for jobs.
+    // reading the bar's state and asking OpenPak, and only wait for jobs.
     std::atomic<bool> m_workersAsleep{false};
     unsigned m_wakeGen = 0;                 // (under m_mu) +1 at each wake: the bar is read again at once
-    std::atomic<bool> m_wantPlayers{true};  // Nextendo's counts are shown (Settings > players)
+    std::atomic<bool> m_wantPlayers{true};  // OpenPak / LinkSol counts are shown (Settings > Status bar)
+    std::atomic<bool> m_onOpenPak{false};   // true when Atmosphere's hosts file carries OpenPak's block
     std::string m_key;        // SteamGridDB
     std::atomic<bool> m_netUp{false};    // worker 0 starts the network
     std::atomic<bool> m_netReady{false}; // ...the other workers wait for that first
