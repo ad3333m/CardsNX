@@ -319,13 +319,13 @@ void Switube::run() {
                     }
                     if (haveRequest && request.browsing) {
                         Page page;
-                        page.title = "NXtify";
-                        page.message = "NXtify background service is not running.";
+                        page.title = "Spotify";
+                        page.message = "Spotify background service is not running.";
                         std::lock_guard<std::mutex> lock(m_mu);
                         m_page = std::move(page);
                         m_pageNew = true;
                     } else if (haveRequest) {
-                        error("NXtify background service is not running.");
+                        error("Spotify background service is not running.");
                     }
                     continue;
                 }
@@ -334,7 +334,7 @@ void Switube::run() {
                 if (R_SUCCEEDED(rc)) rc = serviceDispatchOut(&service, SwitubeIpcCommand_GetApiVersion, version);
                 if (R_FAILED(rc)) { failed(rc); continue; }
                 if ((version >> 16u) != kNxtifyApiMajor) {
-                    error("NXtify and CardsNX have incompatible IPC versions.");
+                    error("Spotify and CardsNX have incompatible IPC versions.");
                     disconnect();
                     continue;
                 }
@@ -342,17 +342,17 @@ void Switube::run() {
             SwitubeIpcStatus status{};
             Result rc = serviceDispatchOut(&service, SwitubeIpcCommand_GetStatus, status);
             if (R_FAILED(rc)) { failed(rc); continue; }
-            if (!valid(status)) { error("NXtify returned an incompatible status."); disconnect(); continue; }
+            if (!valid(status)) { error("Spotify returned an incompatible status."); disconnect(); continue; }
             if (status.service_state == kNxtifyStateWaitingForCredentials && haveRequest) {
                 if (request.browsing) {
                     Page page;
-                    page.title = "NXtify";
-                    page.message = "Sign in to NXtify in Settings > Sound.";
+                    page.title = "Spotify";
+                    page.message = "Sign in to Spotify in Settings > Sound.";
                     std::lock_guard<std::mutex> lock(m_mu);
                     m_page = std::move(page);
                     m_pageNew = true;
                 } else {
-                    error("Sign in to NXtify in Settings > Sound.");
+                    error("Sign in to Spotify in Settings > Sound.");
                 }
                 continue;
             }
@@ -421,7 +421,7 @@ void Switube::run() {
             rc = serviceDispatchOut(&service, SwitubeIpcCommand_GetBrowseHeader, header);
             if (R_FAILED(rc)) { failed(rc); continue; }
             if (header.struct_size != sizeof(header) || header.abi_version != SWITUBE_IPC_BROWSE_ABI_VERSION) {
-                error("NXtify returned an incompatible library.");
+                error("Spotify returned an incompatible library.");
                 browsing = false;
                 continue;
             }
@@ -435,7 +435,7 @@ void Switube::run() {
             page.message = bounded(header.message);
             if (header.state == SwitubeBrowseState_Ready) {
                 if (header.item_count > 64) {
-                    error("NXtify returned an oversized library page.");
+                    error("Spotify returned an oversized library page.");
                     browsing = false;
                     continue;
                 }

@@ -100,8 +100,8 @@ struct Settings {
     bool spotify = false;       // the music player is the Spotify remote (what plays on your phone)
     bool nxtify = false;        // NXtify background player ("switify" IPC) instead of HOME music / YouTube Music / Spotify
     int deckPlay = -1;          // SmokeNX, A on a game: -1 not asked yet, 0 straight in, 1 its page first
-    int musicPlayer() const { return nxtify ? 3 : (spotify ? 2 : (switube ? 1 : 0)); }
-    void setMusicPlayer(int mode) { switube = (mode == 1); spotify = (mode == 2); nxtify = (mode == 3); }
+    int musicPlayer() const { return nxtify ? 2 : (switube ? 1 : 0); }
+    void setMusicPlayer(int mode) { switube = (mode == 1); spotify = false; nxtify = (mode == 2); }
     long long picturesAt = 0;   // when every game's pictures were last made sure of (seconds)
     long long achSeenAt = 0;    // the newest achievement HOME has said (seconds; 0: none said yet)
     bool introDone = false;     // the first-time intro was shown
@@ -228,10 +228,9 @@ struct Settings {
             sheetBackRow = j.value("sheetBackRow", sheetBackRow);
             hiddenPages = j.value("hiddenPages", hiddenPages);
             switube = j.value("switube", switube);
-            spotify = j.value("spotify", spotify);
+            spotify = false;
             nxtify = j.value("nxtify", nxtify);
-            if (nxtify) { switube = false; spotify = false; }
-            else if (spotify) switube = false;
+            if (nxtify) switube = false;
             deckPlay = j.value("deckPlay", deckPlay);
             picturesAt = j.value("picturesAt", picturesAt);
             achSeenAt = j.value("achSeenAt", achSeenAt);

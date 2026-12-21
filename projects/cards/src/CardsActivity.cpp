@@ -7577,11 +7577,7 @@ void CardsActivity::drawReturn(nxui::Renderer& r) {
 }
 
 bool CardsActivity::spotifyOn() const {
-#ifdef SWITCHU_MENU
-    return m_settings.spotify;
-#else
     return false;
-#endif
 }
 
 void CardsActivity::openSpotify() {
@@ -7655,7 +7651,7 @@ void CardsActivity::drawSpotify(nxui::Renderer& r) {
     r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f * a), 34.f, 1.5f);
     const nxui::Color spGreen(0.114f, 0.725f, 0.329f, a); // (Spotify's green)
     icon(r, "music", card.x + 46.f, card.y + 46.f, 28.f, spGreen);
-    textMid(r, m_fTitle, "Spotify", card.x + 72.f, card.y + 46.f, kWhite.withAlpha(a));
+    textMid(r, m_fTitle, "Spotify Remote", card.x + 72.f, card.y + 46.f, kWhite.withAlpha(a));
     const std::string hint = "B Close";
     textMid(r, m_fBody, hint, card.x + card.width - 36.f - measured(m_fBody, hint).x, card.y + 46.f, kMuted.withAlpha(0.8f * a));
     // The cover on the left, the song on the right.
@@ -7744,7 +7740,7 @@ void CardsActivity::updateSpotifyQr() {
         m_audio.setMusic(homeMusic(), m_settings.musicVolume);
         m_settings.save();
         m_audio.play("activation");
-        say("Signed in: Spotify is in the music player now");
+        say("Signed in: Spotify Remote is in the music player now");
         return;
     }
     auto& in = app().input();
@@ -7761,7 +7757,7 @@ void CardsActivity::drawSpotifyQr(nxui::Renderer& r) {
     frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f));
     r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f), 34.f, 1.5f);
     icon(r, "music", card.x + 46.f, card.y + 46.f, 28.f, kWhite);
-    textMid(r, m_fTitle, "Sign in to Spotify", card.x + 72.f, card.y + 46.f, kWhite);
+    textMid(r, m_fTitle, "Sign in to Spotify Remote", card.x + 72.f, card.y + 46.f, kWhite);
     const std::string hint = "B Close";
     textMid(r, m_fBody, hint, card.x + card.width - 36.f - measured(m_fBody, hint).x, card.y + 46.f, kMuted.withAlpha(0.8f));
     // The code: dark squares on white, each row's runs as one rect.
@@ -7807,7 +7803,7 @@ void CardsActivity::openNxtifyPair() {
     m_nxtifyAuth.refreshStatus();
     std::string error;
     if (!m_nxtifyAuth.beginPairing(error)) {
-        say(error.empty() ? "Could not start NXtify pairing" : error);
+        say(error.empty() ? "Could not start Spotify pairing" : error);
         return;
     }
     m_sheetOpen = false;
@@ -7830,18 +7826,18 @@ void CardsActivity::updateNxtifyPair() {
     const NxtifyAuth::State st = m_nxtifyAuth.state();
     if (st == NxtifyAuth::State::Done) {
         m_nxtifyPairOpen = false;
-        m_settings.setMusicPlayer(3);
+        m_settings.setMusicPlayer(2);
         m_switube.setUseNxtify(true);
         m_audio.setMusic(homeMusic(), m_settings.musicVolume);
         m_settings.save();
         m_audio.play("activation");
-        say("Paired with NXtify (restart if service was idle)");
+        say("Paired with Spotify (restart if service was idle)");
         return;
     }
     if (st == NxtifyAuth::State::Installed) {
         m_nxtifyPairOpen = false;
         m_audio.play("activation");
-        say("NXtify service installed — restart to enable, then sign in");
+        say("Spotify service installed — restart to enable, then sign in");
         return;
     }
     auto& in = app().input();
@@ -7859,7 +7855,7 @@ void CardsActivity::drawNxtifyPair(nxui::Renderer& r) {
     frost(r, card, 34.f, nxui::Color(0.08f, 0.09f, 0.13f, 0.92f));
     r.drawRoundedRectOutline(card, nxui::Color(1.f, 1.f, 1.f, 0.16f), 34.f, 1.5f);
     icon(r, "music", card.x + 46.f, card.y + 46.f, 28.f, kWhite);
-    textMid(r, m_fTitle, "NXtify", card.x + 72.f, card.y + 46.f, kWhite);
+    textMid(r, m_fTitle, "Spotify", card.x + 72.f, card.y + 46.f, kWhite);
     const std::string hint = "B Close";
     textMid(r, m_fBody, hint, card.x + card.width - 36.f - measured(m_fBody, hint).x, card.y + 46.f, kMuted.withAlpha(0.8f));
 
@@ -7876,14 +7872,14 @@ void CardsActivity::drawNxtifyPair(nxui::Renderer& r) {
     textMid(r, m_fPill, status, card.x + 40.f, card.y + 126.f, tone);
 
     if (st == NxtifyAuth::State::Installing) {
-        const std::string l1 = "Downloading the NXtify background service from GitHub.";
+        const std::string l1 = "Downloading the Spotify background service from GitHub.";
         const std::string l2 = "Keep your Switch connected to Wi-Fi until it finishes.";
         textMid(r, m_fBody, fit(m_fBody, l1, card.width - 80.f), card.x + 40.f, card.y + 190.f, kMuted);
         textMid(r, m_fBody, fit(m_fBody, l2, card.width - 80.f), card.x + 40.f, card.y + 226.f, kMuted);
     } else {
         const std::string l1 = "1. Open Spotify on your phone or PC (same Wi-Fi)";
         const std::string l2 = "2. Tap Connect to a device and pick 'Nintendo Switch'";
-        const std::string l3 = "No NXtify app needed; credentials save to config/NXtify.";
+        const std::string l3 = "No extra app needed; credentials save to config/NXtify.";
         textMid(r, m_fBody, fit(m_fBody, l1, card.width - 80.f), card.x + 40.f, card.y + 186.f, kWhite.withAlpha(0.9f));
         textMid(r, m_fBody, fit(m_fBody, l2, card.width - 80.f), card.x + 40.f, card.y + 222.f, kWhite.withAlpha(0.9f));
         textMid(r, m_fBody, fit(m_fBody, l3, card.width - 80.f), card.x + 40.f, card.y + 276.f, kMuted.withAlpha(0.75f), 0.88f);
@@ -8039,7 +8035,7 @@ void CardsActivity::openSwitubeBrowse(bool online, bool playlists) {
     Switube::Page page;
     page.loading = true;
     if (m_settings.nxtify) {
-        page.title = "NXtify";
+        page.title = "Spotify";
         page.online = false;
         showSwitubePage(page);
         m_switube.browse(Switube::Browse::Home);
@@ -8352,14 +8348,14 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     const long now = m_audio.playing();
     const auto& titles = m_audio.titles();
     std::string song = m_settings.music && !m_audio.trackName().empty() ? m_audio.trackName() : std::string("Not playing");
-    if (spot) song = !m_sp.track.empty() ? m_sp.track : m_sp.connected ? "Nothing playing" : (m_settings.nxtify ? "Connecting to NXtify..." : "Connecting to CardsNX Media...");
+    if (spot) song = !m_sp.track.empty() ? m_sp.track : m_sp.connected ? "Nothing playing" : (m_settings.nxtify ? "Connecting to Spotify..." : "Connecting to CardsNX Media...");
     const float ts = fitScale(m_fTitle, song, kMusicInfoW, 0.7f);
     r.drawText(fit(m_fTitle, song, kMusicInfoW, ts), {kMusicInfoX, 150.f + dy}, &m_fTitle, ink.withAlpha(a), ts);
     std::string sub = tr("HOME music");
     if (now >= 0 && !titles.empty())
         sub += "    " + trf("Song {n} of {total}", {std::to_string(now + 1), std::to_string(titles.size())});
     if (!m_settings.music) sub = "Music is off: play to start it";
-    if (spot) sub = m_sp.active ? m_sp.artist : std::string(m_settings.nxtify ? "NXtify (X)" : "Browse music (X)");
+    if (spot) sub = m_sp.active ? m_sp.artist : std::string(m_settings.nxtify ? "Spotify (X)" : "Browse music (X)");
     r.drawText(fit(m_fBody, sub, kMusicInfoW), {kMusicInfoX, 194.f + dy}, &m_fBody, quiet.withAlpha(a));
     const float length = spot ? m_sp.durationMs / 1000.f : m_audio.duration();
     const float songAt = spot ? switubePos() : m_settings.music ? m_audio.position() : 0.f;
@@ -8408,7 +8404,7 @@ void CardsActivity::drawMusic(nxui::Renderer& r) {
     r.drawRect({kMusicListX - 22.f, headingY + 6.f + dy, 1.f, kMusicListBottom - headingY},
                md ? m_m3.outline.withAlpha(0.4f * a) : nxui::Color(1.f, 1.f, 1.f, 0.10f * a));
     icon(r, "playlist", kMusicListX + 10.f, headingY + dy, 20.f, quiet.withAlpha(a));
-    textMid(r, m_fPill, spot ? (m_settings.nxtify ? "NXtify" : "YouTube Music") : "Playlist", kMusicListX + 30.f, headingY + dy, ink.withAlpha(a), 0.9f);
+    textMid(r, m_fPill, spot ? (m_settings.nxtify ? "Spotify" : "YouTube Music") : "Playlist", kMusicListX + 30.f, headingY + dy, ink.withAlpha(a), 0.9f);
     const int songs = static_cast<int>(spot ? m_sp.queue.size() : titles.size());
     if (spot) {
         textMid(r, m_fBody, "Queue", kMusicListX, headingY + 28.f + dy, quiet.withAlpha(a), 0.9f);
@@ -8903,36 +8899,23 @@ void CardsActivity::buildSettings() {
 
     Section sound{"Sound", "music", {}};
 #ifdef SWITCHU_MENU
-    m_spotify.start(); // (reads its sign-in)
     sound.rows.push_back(choice("Music player", [this]() {
         const int mode = m_settings.musicPlayer();
-        return std::string(mode == 3 ? "NXtify" : mode == 2 ? "Spotify" : mode == 1 ? "YouTube Music" : "HOME music");
+        return std::string(mode == 2 ? "Spotify" : mode == 1 ? "YouTube Music" : "HOME music");
     },
-        [this, save](int d) { // HOME music, YouTube Music, Spotify, NXtify, round again
-            const int step = d < 0 ? 3 : 1;
-            m_settings.setMusicPlayer((m_settings.musicPlayer() + step) % 4);
+        [this, save](int d) { // HOME music, YouTube Music, Spotify, round again
+            const int step = d < 0 ? 2 : 1;
+            m_settings.setMusicPlayer((m_settings.musicPlayer() + step) % 3);
             m_switube.setUseNxtify(m_settings.nxtify);
             m_audio.setMusic(homeMusic(), m_settings.musicVolume);
             save();
-        }, "Choose HOME music, YouTube Music, Spotify or NXtify."));
-    MenuItem spotifyAccount = action("Spotify", [this]() {
-        if (!m_spotify.signedIn()) {
-            signInSpotify();
-            return;
-        }
-        m_spotify.signOut();
-        m_spNow = Spotify::Now{};
-        say("Signed out of Spotify");
-    });
-    spotifyAccount.value = [this]() { return std::string(m_spotify.signedIn() ? "Signed in (A signs out)" : "Sign in"); };
-    spotifyAccount.detail = "Spotify: what plays on your phone, computer or speaker, with its buttons";
-    sound.rows.push_back(std::move(spotifyAccount));
+        }, "Choose HOME music, YouTube Music or Spotify."));
     m_nxtifyAuth.refreshStatus();
-    MenuItem nxtifyAccount = action("NXtify", [this]() {
+    MenuItem nxtifyAccount = action("Spotify", [this]() {
         if (!m_nxtifyAuth.serviceInstalled()) {
             std::string error;
             if (!m_nxtifyAuth.beginInstallService(error)) {
-                say(error.empty() ? "Could not install NXtify service" : error);
+                say(error.empty() ? "Could not install Spotify service" : error);
                 return;
             }
             m_sheetOpen = false;
@@ -8945,7 +8928,7 @@ void CardsActivity::buildSettings() {
             return;
         }
         m_nxtifyAuth.signOut();
-        say("Signed out of NXtify");
+        say("Signed out of Spotify");
     });
     nxtifyAccount.value = [this]() {
         if (!m_nxtifyAuth.serviceInstalled()) return std::string("Install service");
@@ -8953,7 +8936,7 @@ void CardsActivity::buildSettings() {
         const std::string user = m_nxtifyAuth.username();
         return user.empty() ? std::string("Signed in (A signs out)") : std::string("Signed in as ") + user;
     };
-    nxtifyAccount.detail = "NXtify: background Spotify streaming on Switch (pair from Spotify on your phone)";
+    nxtifyAccount.detail = "Spotify: background streaming on Switch (pair from Spotify on your phone)";
     sound.rows.push_back(std::move(nxtifyAccount));
     sound.rows.push_back(action("Browse YouTube Music", [this, save]() {
         m_settings.setMusicPlayer(1);
@@ -8963,11 +8946,11 @@ void CardsActivity::buildSettings() {
         m_sheetOpen = false;
         openSwitubeBrowse(true);
     }));
-    sound.rows.push_back(action("Browse NXtify", [this, save]() {
+    sound.rows.push_back(action("Browse Spotify", [this, save]() {
         if (!m_nxtifyAuth.serviceInstalled()) {
             std::string error;
             if (!m_nxtifyAuth.beginInstallService(error)) {
-                say(error.empty() ? "Could not install NXtify service" : error);
+                say(error.empty() ? "Could not install Spotify service" : error);
                 return;
             }
             m_sheetOpen = false;
@@ -8979,7 +8962,7 @@ void CardsActivity::buildSettings() {
             openNxtifyPair();
             return;
         }
-        m_settings.setMusicPlayer(3);
+        m_settings.setMusicPlayer(2);
         m_switube.setUseNxtify(true);
         m_audio.setMusic(homeMusic(), m_settings.musicVolume);
         save();
@@ -15138,10 +15121,10 @@ void CardsActivity::drawQuick(nxui::Renderer& r) {
     box(player, false);
     const bool spot = switubeOn();
     std::string song = m_settings.music && !m_audio.trackName().empty() ? m_audio.trackName() : std::string("Not playing");
-    if (spot) song = !m_sp.track.empty() ? m_sp.track : m_sp.connected ? "Nothing playing" : (m_settings.nxtify ? "Connecting to NXtify..." : "Connecting to CardsNX Media...");
+    if (spot) song = !m_sp.track.empty() ? m_sp.track : m_sp.connected ? "Nothing playing" : (m_settings.nxtify ? "Connecting to Spotify..." : "Connecting to CardsNX Media...");
     const float ss = fitScale(m_fPill, song, w - 36.f, 0.8f);
     textMid(r, m_fPill, fit(m_fPill, song, w - 36.f, ss), player.x + 18.f, player.y + 26.f, kWhite.withAlpha(a), ss);
-    const std::string from = !spot ? tr("HOME music") : m_sp.artist.empty() ? std::string(m_settings.nxtify ? "NXtify" : m_sp.online ? "YouTube Music" : "Downloads") : m_sp.artist;
+    const std::string from = !spot ? tr("HOME music") : m_sp.artist.empty() ? std::string(m_settings.nxtify ? "Spotify" : m_sp.online ? "YouTube Music" : "Downloads") : m_sp.artist;
     textMid(r, m_fBody, fit(m_fBody, from, w - 36.f, 0.9f), player.x + 18.f, player.y + 50.f, kMuted.withAlpha(0.8f * a), 0.9f);
     const bool playing = spot ? m_sp.playing : m_settings.music && !m_audio.paused();
     const char* buttons[kQPlayerButtons] = {"prev", playing ? "pause" : "play", "next", "repeat", "shuffle", "playlist"};

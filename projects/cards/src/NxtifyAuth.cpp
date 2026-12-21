@@ -620,7 +620,7 @@ long httpDownloadFile(const std::string& url, const char* path, std::atomic<bool
 bool extractServiceFromZip(const char* zipPath, std::string& errOut) {
     unzFile z = unzOpen(zipPath);
     if (!z) {
-        errOut = "Could not open downloaded NXtify package.";
+        errOut = "Could not open downloaded Spotify package.";
         return false;
     }
 
@@ -651,7 +651,7 @@ bool extractServiceFromZip(const char* zipPath, std::string& errOut) {
                     if (!out) {
                         unzCloseCurrentFile(z);
                         ok = false;
-                        errOut = "Failed to write NXtify service file.";
+                        errOut = "Failed to write Spotify service file.";
                         break;
                     }
                     std::vector<char> buf(32768);
@@ -659,7 +659,7 @@ bool extractServiceFromZip(const char* zipPath, std::string& errOut) {
                     while ((n = unzReadCurrentFile(z, buf.data(), static_cast<unsigned int>(buf.size()))) > 0) {
                         if (std::fwrite(buf.data(), 1, static_cast<std::size_t>(n), out) != static_cast<std::size_t>(n)) {
                             ok = false;
-                            errOut = "Write error while installing NXtify service.";
+                            errOut = "Write error while installing Spotify service.";
                             break;
                         }
                     }
@@ -667,13 +667,13 @@ bool extractServiceFromZip(const char* zipPath, std::string& errOut) {
                     unzCloseCurrentFile(z);
                     if (n < 0 || !ok) {
                         ok = false;
-                        if (errOut.empty()) errOut = "Corrupt NXtify service archive.";
+                        if (errOut.empty()) errOut = "Corrupt Spotify service archive.";
                         break;
                     }
                     if (rel == "exefs.nsp") extractedExefs = true;
                 } else {
                     ok = false;
-                    errOut = "Failed to extract NXtify service entry.";
+                    errOut = "Failed to extract Spotify service entry.";
                     break;
                 }
             }
@@ -684,7 +684,7 @@ bool extractServiceFromZip(const char* zipPath, std::string& errOut) {
     unzClose(z);
     if (!ok) return false;
     if (!extractedExefs) {
-        errOut = "Package did not contain the NXtify background service.";
+        errOut = "Package did not contain the Spotify background service.";
         return false;
     }
 
@@ -815,7 +815,7 @@ bool NxtifyAuth::beginInstallService(std::string& error) {
         return false;
     }
     m_stop = false;
-    setStatus(State::Installing, "Checking latest NXtify release...");
+    setStatus(State::Installing, "Checking latest Spotify release...");
     m_thread = std::thread([this]() { runInstallService(); });
     return true;
 }
@@ -1008,7 +1008,7 @@ void NxtifyAuth::runPairing() {
                         };
                         sendHttpJson(fd, info.dump());
                     } else if (path == "/spotify_info" && method == "POST") {
-                        setStatus(State::Saving, "Saving NXtify credentials...");
+                        setStatus(State::Saving, "Saving Spotify credentials...");
                         auto params = parseUrlEncoded(body);
                         const std::string user = params["userName"];
                         const std::string blobB64 = params["blob"];
@@ -1073,7 +1073,7 @@ void NxtifyAuth::runPairing() {
 
     if (m_stop.load()) return;
     if (paired) {
-        setStatus(State::Done, "Paired with NXtify!");
+        setStatus(State::Done, "Paired with Spotify!");
     } else if (!pairErr.empty()) {
         setStatus(State::Failed, {}, pairErr);
     }
@@ -1084,7 +1084,7 @@ void NxtifyAuth::runInstallService() {
     const long status = httpGetString(kLatestReleaseApi, body);
     if (m_stop.load()) return;
     if (status != 200 || body.empty()) {
-        setStatus(State::Failed, {}, "Could not reach GitHub for NXtify release.");
+        setStatus(State::Failed, {}, "Could not reach GitHub for Spotify release.");
         return;
     }
 
@@ -1107,11 +1107,11 @@ void NxtifyAuth::runInstallService() {
     }
 
     if (downloadUrl.empty()) {
-        setStatus(State::Failed, {}, "No NXtify service package found in latest release.");
+        setStatus(State::Failed, {}, "No Spotify service package found in latest release.");
         return;
     }
 
-    setStatus(State::Installing, "Downloading NXtify background service...");
+    setStatus(State::Installing, "Downloading Spotify background service...");
     ensureDirRecursive(kConfigDir);
     const long dlStatus = httpDownloadFile(downloadUrl, kTempZipFile, m_stop);
     if (m_stop.load()) {
@@ -1119,11 +1119,11 @@ void NxtifyAuth::runInstallService() {
         return;
     }
     if (dlStatus < 200 || dlStatus >= 300 || !fileExists(kTempZipFile)) {
-        setStatus(State::Failed, {}, "Failed to download NXtify service package.");
+        setStatus(State::Failed, {}, "Failed to download Spotify service package.");
         return;
     }
 
-    setStatus(State::Installing, "Installing NXtify background service...");
+    setStatus(State::Installing, "Installing Spotify background service...");
     std::string extractErr;
     const bool ok = extractServiceFromZip(kTempZipFile, extractErr);
     std::remove(kTempZipFile);
@@ -1132,7 +1132,7 @@ void NxtifyAuth::runInstallService() {
         return;
     }
 
-    setStatus(State::Installed, "NXtify service installed!");
+    setStatus(State::Installed, "Spotify service installed!");
 }
 
 } // namespace cards
