@@ -47,6 +47,7 @@ public:
     void start();
     void stop();
     void setWatching(bool on);
+    void setUseNxtify(bool on);
     Now now() const;
     bool copyIfChanged(Now& snapshot) const;
     void command(Cmd cmd, int value = 0);
@@ -77,6 +78,8 @@ private:
     std::thread m_thread;
 #endif
     std::atomic<bool> m_onlineAbort{true};
+    std::atomic<bool> m_useNxtify{false};
+    std::atomic<bool> m_backendChanged{false};
     bool m_quit = false, m_watching = false, m_pageNew = false;
     std::deque<Request> m_requests;
     Now m_now;

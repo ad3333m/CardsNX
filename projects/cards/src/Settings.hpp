@@ -98,7 +98,10 @@ struct Settings {
     std::vector<int> hiddenPages; // pages not shown (ZL / ZR skip them; one always stays)
     bool switube = false;       // SD background player instead of HOME music (legacy settings key)
     bool spotify = false;       // the music player is the Spotify remote (what plays on your phone)
+    bool nxtify = false;        // NXtify background player ("switify" IPC) instead of HOME music / YouTube Music / Spotify
     int deckPlay = -1;          // SmokeNX, A on a game: -1 not asked yet, 0 straight in, 1 its page first
+    int musicPlayer() const { return nxtify ? 3 : (spotify ? 2 : (switube ? 1 : 0)); }
+    void setMusicPlayer(int mode) { switube = (mode == 1); spotify = (mode == 2); nxtify = (mode == 3); }
     long long picturesAt = 0;   // when every game's pictures were last made sure of (seconds)
     long long achSeenAt = 0;    // the newest achievement HOME has said (seconds; 0: none said yet)
     bool introDone = false;     // the first-time intro was shown
@@ -226,6 +229,9 @@ struct Settings {
             hiddenPages = j.value("hiddenPages", hiddenPages);
             switube = j.value("switube", switube);
             spotify = j.value("spotify", spotify);
+            nxtify = j.value("nxtify", nxtify);
+            if (nxtify) { switube = false; spotify = false; }
+            else if (spotify) switube = false;
             deckPlay = j.value("deckPlay", deckPlay);
             picturesAt = j.value("picturesAt", picturesAt);
             achSeenAt = j.value("achSeenAt", achSeenAt);
@@ -251,7 +257,7 @@ struct Settings {
                             {"motion", motion}, {"bgMotion", bgMotion}, {"startPage", startPage}, {"pageOrder", pageOrder},
                             {"sortOrder", sort}, {"haze", haze}, {"boxArt", boxArt}, {"accent", accent},
                             {"glass", glass}, {"style", style}, {"layout", layout}, {"launchStyle", launchStyle}, {"clock24", clock24}, {"showFree", showFree}, {"showTemp", showTemp}, {"titlePics", titlePics}, {"mediaIn", mediaIn}, {"mediaOut", mediaOut}, {"gamesIn", gamesIn}, {"gamesOut", gamesOut}, {"fullCards", fullCards}, {"nroHash", nroHash}, {"titles", titles}, {"askUser", askUser}, {"panelApp", panelApp},
-                            {"lockScreen", lockScreen}, {"lockMusic", lockMusic}, {"keepHomebrew", keepHomebrew}, {"hbPath", hbPath}, {"hbHost", hbHost}, {"hiddenCards", hiddenCards}, {"sheetBack", sheetBack}, {"sheetBackRow", sheetBackRow}, {"hiddenPages", hiddenPages}, {"switube", switube}, {"spotify", spotify}, {"deckPlay", deckPlay}, {"picturesAt", picturesAt}, {"achSeenAt", achSeenAt},{"intro2", introDone}, {"wallpaper", wallpaper}, {"names", names},
+                            {"lockScreen", lockScreen}, {"lockMusic", lockMusic}, {"keepHomebrew", keepHomebrew}, {"hbPath", hbPath}, {"hbHost", hbHost}, {"hiddenCards", hiddenCards}, {"sheetBack", sheetBack}, {"sheetBackRow", sheetBackRow}, {"hiddenPages", hiddenPages}, {"switube", switube}, {"spotify", spotify}, {"nxtify", nxtify}, {"deckPlay", deckPlay}, {"picturesAt", picturesAt}, {"achSeenAt", achSeenAt},{"intro2", introDone}, {"wallpaper", wallpaper}, {"names", names},
                             {"sheetOrder", sheetOrder}, {"user", user}, {"lastGame", lastGame}, {"listsAt", listsAt}, {"perfLog", perfLog}, {"language", language},
                             {"orderGames", order[0]}, {"orderHomebrew", order[1]}, {"orderNintendo", order[2]},
                             {"orderMedia", order[3]}};
