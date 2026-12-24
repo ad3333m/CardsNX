@@ -36,8 +36,8 @@ public:
     void initialize();
     void shutdown();
     void update();
-    // The screen is being shown rotated 180° (nwindowSetTransform): direction
-    // bits, sticks, the gyro pointer and touches are turned to match what's seen.
+    // The screen is being shown rotated 180° (nwindowSetTransform): hardware
+    // touches are turned to match what's seen. Controls are left as they are.
     void setRotated180(bool on) { m_rotated180 = on; }
     bool rotated180() const { return m_rotated180; }
     // The right stick's directions count as the left stick's too, for this frame

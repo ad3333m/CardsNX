@@ -8610,7 +8610,9 @@ void CardsActivity::buildSettings() {
             m_settings.rotate180 = !m_settings.rotate180;
             save();
             applyRotation();
-        }, "The whole HOME turned 180°: hold the console upside down and play"));
+            say(m_settings.rotate180 ? "Screen turned 180° (touch follows). Only useful handheld with controllers disconnected."
+                                     : "Screen back to normal.");
+        }, "Turn the screen 180°. Handheld only, with controllers disconnected: touch follows, buttons do not"));
     look.rows.push_back(choice("Game style", [this]() { return std::string(kGameStyleNames[std::clamp(m_settings.gameStyle, 0, 4)]); },
         [this, save](int d) {
             m_settings.gameStyle = (m_settings.gameStyle + d + 5) % 5;
