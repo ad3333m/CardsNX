@@ -36,6 +36,10 @@ public:
     void initialize();
     void shutdown();
     void update();
+    // The screen is being shown rotated 180° (nwindowSetTransform): hardware
+    // touches are turned to match what's seen. Controls are left as they are.
+    void setRotated180(bool on) { m_rotated180 = on; }
+    bool rotated180() const { return m_rotated180; }
     // The right stick's directions count as the left stick's too, for this frame
     // (CardsNX: either stick moves through the games and every menu).
     void mergeRightStick();
@@ -91,6 +95,7 @@ private:
     bool readActiveSixAxisState(HidSixAxisSensorState& out) const;
 
     PadState m_pad{};
+    bool m_rotated180 = false;
     HidSixAxisSensorHandle m_handheldSixAxisHandle{};
     HidSixAxisSensorHandle m_fullKeySixAxisHandle{};
     HidSixAxisSensorHandle m_joyDualSixAxisHandles[2]{};

@@ -1128,6 +1128,7 @@ private:
     bool m_shortBefore = false; // memory was short at the last letting go too (covers go only then)
     nxui::Theme m_theme = nxui::Theme::dark();
     void applyTheme(); // CardsNX's glass, white text and highlight colour, for HomeNX's screens in it
+    void applyRotation(); // the window and input turned 180° (Settings > Customisation > Rotate 180)
 
     // Touch: drag the row, tap a card (again to play), tap any button.
     bool m_dragging = false, m_touchOnCards = false;

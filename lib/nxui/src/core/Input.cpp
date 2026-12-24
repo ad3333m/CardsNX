@@ -157,6 +157,10 @@ void Input::update() {
     bool hardwareTouching = hidGetTouchScreenStates(&tState, 1) && tState.count > 0;
     float hardwareTouchX = hardwareTouching ? tState.touches[0].x : m_touchX;
     float hardwareTouchY = hardwareTouching ? tState.touches[0].y : m_touchY;
+    if (hardwareTouching && m_rotated180) { // (the screen is shown 180° turned: touches map to what's seen)
+        hardwareTouchX = std::clamp(kScreenWidth - hardwareTouchX, 0.f, kScreenWidth - 1.f);
+        hardwareTouchY = std::clamp(kScreenHeight - hardwareTouchY, 0.f, kScreenHeight - 1.f);
+    }
 
     // HomeNX: the left stick moves the stick pointer, so while it's on the
     // stick's directions don't reach the menu (or turn the pointer off).

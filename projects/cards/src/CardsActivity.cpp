@@ -757,6 +757,7 @@ bool CardsActivity::onCreate() {
               + "." + std::to_string(HOSVER_MICRO(hosversionGet())));
     m_settings.load();
     takePhoneSettings(m_settings); // (changed from the companion app while HOME was closed)
+    applyRotation(); // (before the first frame: no upright flash)
     startStep("settings read; language '" + m_settings.language + "'");
     setLanguage(g_safeStart ? std::string("en") : m_settings.language);
     startStep("language table read");
@@ -1242,6 +1243,12 @@ bool CardsActivity::supportsDeepIdle() const {
 const Game* CardsActivity::current() {
     auto& g = games();
     return g.empty() ? nullptr : &g[(size_t)std::clamp(sel(), 0, static_cast<int>(g.size()) - 1)];
+}
+
+void CardsActivity::applyRotation() {
+    app().input().setRotated180(m_settings.rotate180);
+    nxui::GpuDevice::setWindowTransform(m_settings.rotate180 ? NATIVE_WINDOW_TRANSFORM_ROT_180 : 0);
+    app().requestRedraw();
 }
 
 void CardsActivity::applyTheme() {
@@ -8598,6 +8605,14 @@ void CardsActivity::buildSettings() {
             applyLayout(m3(), halo(), m_settings.gameStyle, steam());
             save();
         }, "Halo: the chosen game in the middle, the others either side"));
+    look.rows.push_back(toggle("Rotate 180 (upside down)", [this]() { return m_settings.rotate180; },
+        [this, save]() {
+            m_settings.rotate180 = !m_settings.rotate180;
+            save();
+            applyRotation();
+            say(m_settings.rotate180 ? "Screen turned 180° (touch follows). Only useful handheld with controllers disconnected."
+                                     : "Screen back to normal.");
+        }, "Turn the screen 180°. Handheld only, with controllers disconnected: touch follows, buttons do not"));
     look.rows.push_back(choice("Game style", [this]() { return std::string(kGameStyleNames[std::clamp(m_settings.gameStyle, 0, 4)]); },
         [this, save](int d) {
             m_settings.gameStyle = (m_settings.gameStyle + d + 5) % 5;
