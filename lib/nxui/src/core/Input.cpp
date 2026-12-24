@@ -20,6 +20,23 @@ float applyGyroDeadzone(float value) {
     return value;
 }
 
+// Swaps each direction pair (left/right, up/down) for a 180° turn.
+uint64_t rotate180DirectionBits(uint64_t bits) {
+    auto swap = [&](uint64_t a, uint64_t b) {
+        const bool pa = (bits & a) != 0, pb = (bits & b) != 0;
+        bits &= ~(a | b);
+        if (pa) bits |= b;
+        if (pb) bits |= a;
+    };
+    swap(HidNpadButton_Left, HidNpadButton_Right);
+    swap(HidNpadButton_Up, HidNpadButton_Down);
+    swap(HidNpadButton_StickLLeft, HidNpadButton_StickLRight);
+    swap(HidNpadButton_StickLUp, HidNpadButton_StickLDown);
+    swap(HidNpadButton_StickRLeft, HidNpadButton_StickRRight);
+    swap(HidNpadButton_StickRUp, HidNpadButton_StickRDown);
+    return bits;
+}
+
 } // namespace
 
 void Input::initialize() {
@@ -153,10 +170,24 @@ void Input::update() {
     m_rx = rs.x / 32767.f;
     m_ry = rs.y / 32767.f;
 
+    if (m_rotated180) { // (the screen is shown 180° turned: controls follow what's seen)
+        m_kDown = rotate180DirectionBits(m_kDown);
+        m_kUp   = rotate180DirectionBits(m_kUp);
+        m_kHeld = rotate180DirectionBits(m_kHeld);
+        m_lx = -m_lx;
+        m_ly = -m_ly;
+        m_rx = -m_rx;
+        m_ry = -m_ry;
+    }
+
     HidTouchScreenState tState = {};
     bool hardwareTouching = hidGetTouchScreenStates(&tState, 1) && tState.count > 0;
     float hardwareTouchX = hardwareTouching ? tState.touches[0].x : m_touchX;
     float hardwareTouchY = hardwareTouching ? tState.touches[0].y : m_touchY;
+    if (hardwareTouching && m_rotated180) {
+        hardwareTouchX = std::clamp(kScreenWidth - hardwareTouchX, 0.f, kScreenWidth - 1.f);
+        hardwareTouchY = std::clamp(kScreenHeight - hardwareTouchY, 0.f, kScreenHeight - 1.f);
+    }
 
     // HomeNX: the left stick moves the stick pointer, so while it's on the
     // stick's directions don't reach the menu (or turn the pointer off).
@@ -207,6 +238,10 @@ void Input::update() {
         if (readActiveSixAxisState(sixAxis)) {
             float roll = applyGyroDeadzone(sixAxis.angular_velocity.z);
             float pitch = applyGyroDeadzone(sixAxis.angular_velocity.x);
+            if (m_rotated180) { // the console is held 180° turned: the pointer follows the screen
+                roll = -roll;
+                pitch = -pitch;
+            }
 
             m_virtualPointerX = std::clamp(
                 m_virtualPointerX - roll * m_virtualPointerSensitivity * dt,

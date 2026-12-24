@@ -60,6 +60,15 @@ public:
     static constexpr int FB_HEIGHT = 720;
     static constexpr int NUM_FB    = 2;
     static void setWindow(NWindow* window) { s_window = window; }
+#ifdef __SWITCH__
+    // Turns the whole window in the compositor (what's drawn doesn't change):
+    // NATIVE_WINDOW_TRANSFORM_ROT_180 for an upside-down screen, 0 for normal.
+    static void setWindowTransform(std::uint32_t transform) {
+        NWindow* window = s_window ? s_window : nwindowGetDefault();
+        if (window)
+            nwindowSetTransform(window, transform);
+    }
+#endif
     // Before initialize(): the framebuffers' real size (1280x720 or 1920x1080).
     static void setResolution(int w, int h) { s_fbW = w; s_fbH = h; }
     // Once the first frame is on screen (a new resolution that works: see the menu's main).
