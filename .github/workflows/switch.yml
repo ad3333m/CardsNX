@@ -245,6 +245,7 @@ jobs:
           # The new daemon moves switch/SwitchU over to switch/CardsNX at start; newer NXToggle skips it.
           rm -rf /tmp/legacy && mkdir -p /tmp/legacy/switch && cp -r switch/CardsNX /tmp/legacy/switch/SwitchU
           (cd /tmp/legacy && zip -r "$GITHUB_WORKSPACE/out/HomeNX-frontend.zip" switch -x 'switch/SwitchU/sounds/*' 'switch/SwitchU/espeak-ng-data/*' 'switch/SwitchU/bin/sphaira.nro')
+          "$GITHUB_WORKSPACE/tools/check_update_zip.sh" "$GITHUB_WORKSPACE/out/HomeNX-frontend.zip"
 
       - uses: actions/upload-artifact@v4
         with:
