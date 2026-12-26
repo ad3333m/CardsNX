@@ -501,6 +501,7 @@ private:
         int tier = 0, points = 0;
         bool done = false, heading = false, game = false; // game: a row of Each game (its points, earned)
         float progress = 0.f;
+        const char* glyph = "trophy";
     };
     struct TrophyToast {
         std::string name, game;
@@ -509,6 +510,7 @@ private:
     std::vector<TrophyRow> m_trophyRows, m_trophyTabs[3]; // (the tabs: this game, all games, each game)
     bool m_trophyGamesBuilt = false; // Each game: made the first time it's shown (every game's pack is read)
     void buildTrophyGames();
+    std::string languageInUse() const; // "es", "fr"... also when it's the console's
     int m_trophyTab = 1;
     std::string m_trophyGame; // this game's name (empty: no game chosen, only All games)
     std::deque<TrophyToast> m_trophyToasts;

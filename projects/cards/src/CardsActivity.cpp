@@ -9,6 +9,7 @@
 
 #include <nxui/Application.hpp>
 #include <nxui/core/GpuDevice.hpp>
+#include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <nxui/core/ThreadPool.hpp>
 #include <nxui/third_party/stb/stb_image.h>
@@ -22,6 +23,7 @@
 #include <switchu/control_cache.hpp>
 #include <switchu/achievement_packs.hpp>
 #include <switchu/achievements.hpp>
+#include <switchu/greeny.hpp>
 #include <switchu/software_move.hpp>
 #include <switchu/lock_picture.hpp>
 #include <switchu/ns_ext.hpp>
@@ -2656,6 +2658,11 @@ void CardsActivity::openGamePage() {
         const bool got = earned.when.count(ach::key(g->id, ("p." + p.id).c_str())) > 0;
         if (got) ++m_gamePageDone;
         m_gamePageTrophies.push_back({p.name, p.about, got});
+    }
+    for (const switchu::greeny::Achievement& p : switchu::greeny::load(g->id, languageInUse())) {
+        ++m_gamePageTotal;
+        if (p.earned) ++m_gamePageDone;
+        m_gamePageTrophies.push_back({p.name, p.about, p.earned});
     }
     std::stable_partition(m_gamePageTrophies.begin(), m_gamePageTrophies.end(), [](const PageTrophy& t) { return !t.earned; }); // (the next to get first)
     if (!m_gamePageShots.empty()) app().gpu().waitIdle(); // (they may still be drawing)
@@ -5547,7 +5554,7 @@ void CardsActivity::openTrophies() {
         t.status = achievementStatus(m, f, done);
         tab.push_back(std::move(t));
     };
-    // This game: its own (its pack) and its milestones. All games: the ones across every game.
+    // This game: its own (its pack, and Greeny's when it's on the SD card) and its milestones. All games: the ones across every game.
     m_trophyGame.clear();
     const Game* g = current();
     if (g && g->path.empty() && g->action.empty() && !g->homebrew) {
@@ -5561,6 +5568,18 @@ void CardsActivity::openTrophies() {
             t.done = earned.when.count(ach::key(g->id, ("p." + p.id).c_str())) != 0;
             t.progress = t.done ? 1.f : 0.f;
             t.status = tr(t.done ? "Earned" : "Locked");
+            m_trophyTabs[0].push_back(std::move(t));
+        }
+        for (switchu::greeny::Achievement& p : switchu::greeny::load(g->id, languageInUse())) {
+            TrophyRow t;
+            t.name = std::move(p.name);
+            t.about = std::move(p.about);
+            t.tier = p.tier;
+            t.points = p.points;
+            t.done = p.earned;
+            t.progress = p.earned ? 1.f : 0.f;
+            t.status = tr(p.earned ? "Earned" : "Locked");
+            if (p.stamp) t.glyph = "tag"; // (from the save: a stamp, not a trophy)
             m_trophyTabs[0].push_back(std::move(t));
         }
         const ach::Facts play{g->playSeconds};
@@ -5580,6 +5599,11 @@ void CardsActivity::openTrophies() {
     m_audio.play("show_modal");
 }
 
+std::string CardsActivity::languageInUse() const {
+    const std::string tag = m_settings.language.empty() ? nxui::I18n::detectSystemLanguageTag() : m_settings.language;
+    return tag.substr(0, tag.find('-'));
+}
+
 // Achievements > Each game: every installed game with achievements, how many of them are earned (a
 // bar each, and the points they brought), the most complete first.
 void CardsActivity::buildTrophyGames() {
@@ -5588,6 +5612,7 @@ void CardsActivity::buildTrophyGames() {
     std::vector<TrophyRow>& tab = m_trophyTabs[2];
     tab.clear();
     const ach::Earned earned = ach::load();
+    const bool greeny = switchu::greeny::installed();
     for (const Game& g : m_pages[kGames]) {
         if (!g.path.empty() || !g.action.empty() || g.homebrew) continue;
         const switchu::packs::Pack pack = switchu::packs::load(g.id);
@@ -5597,6 +5622,15 @@ void CardsActivity::buildTrophyGames() {
             if (earned.when.count(ach::key(g.id, ("p." + p.id).c_str()))) {
                 ++done;
                 points += ach::tierPoints(static_cast<ach::Tier>(1)); // (a game's own: silver)
+            }
+        }
+        if (greeny) {
+            const std::vector<switchu::greeny::Achievement> list = switchu::greeny::load(g.id, "en");
+            for (const bool stamps : {false, true}) {
+                const switchu::greeny::Count c = switchu::greeny::count(list, stamps);
+                done += c.earned;
+                total += c.total;
+                points += c.points;
             }
         }
         const ach::Facts play{g.playSeconds};
@@ -5767,10 +5801,10 @@ void CardsActivity::drawTrophies(nxui::Renderer& r) {
         const float mx = cell.x + 44.f, my = cell.y + 42.f;
         if (t.done) {
             r.drawCircle({mx, my}, 26.f, medal.withAlpha(ca), 40);
-            icon(r, "trophy", mx, my, 26.f, nxui::Color(0.1f, 0.08f, 0.05f, 0.9f * ca));
+            icon(r, t.glyph, mx, my, 26.f, nxui::Color(0.1f, 0.08f, 0.05f, 0.9f * ca));
         } else {
             r.drawRoundedRectOutline({mx - 26.f, my - 26.f, 52.f, 52.f}, medal.withAlpha(0.55f * ca), 26.f, 2.5f);
-            icon(r, "trophy", mx, my, 24.f, quiet.withAlpha(0.6f * ca));
+            icon(r, t.glyph, mx, my, 24.f, quiet.withAlpha(0.6f * ca));
         }
         const int worth = t.points > 0 || t.game ? t.points : switchu::achievements::tierPoints(static_cast<switchu::achievements::Tier>(t.tier));
         const std::string pts = "+" + std::to_string(worth);
@@ -15648,6 +15682,16 @@ void CardsActivity::openGameInfo(const Game& g) {
     items.push_back(info(lastPlayed(g.lastPlayed), nullptr));
     if (!g.version.empty()) items.push_back(info("Version", [v = g.version]() { return v; }));
     items.push_back(info("Title ID", [id = g.id]() { return idText(id); }));
+    // Greeny's two lists, each only when this game has it.
+    const std::vector<switchu::greeny::Achievement> greeny = switchu::greeny::load(g.id, "en");
+    for (const bool stamps : {false, true}) {
+        const switchu::greeny::Count c = switchu::greeny::count(greeny, stamps);
+        if (!c.total) continue;
+        items.push_back(info(stamps ? "Stamp achievements" : "Live achievements", [c]() {
+            return trf("{n} of {total}", {std::to_string(c.earned), std::to_string(c.total)});
+        }));
+        items.back().detail = stamps ? "From your own save data, with Greeny" : "Unlocked while you play, with Greeny";
+    }
     items.push_back(action("Screenshots and videos", [this, id = g.id]() {
         m_galleryApp = id;
         openGallery(3);
