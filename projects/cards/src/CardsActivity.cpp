@@ -9,6 +9,7 @@
 
 #include <nxui/Application.hpp>
 #include <nxui/core/GpuDevice.hpp>
+#include <nxui/core/I18n.hpp>
 #include <nxui/core/Renderer.hpp>
 #include <nxui/core/ThreadPool.hpp>
 #include <nxui/third_party/stb/stb_image.h>
@@ -22,6 +23,7 @@
 #include <switchu/control_cache.hpp>
 #include <switchu/achievement_packs.hpp>
 #include <switchu/achievements.hpp>
+#include <switchu/greeny.hpp>
 #include <switchu/software_move.hpp>
 #include <switchu/lock_picture.hpp>
 #include <switchu/ns_ext.hpp>
@@ -821,7 +823,7 @@ bool CardsActivity::onCreate() {
         for (const char* name : {"dots", "sort", "friends", "bell", "gear", "thermo", "tag", "play", "copy", "home",
                                  "power", "music", "news", "discord", "arrows", "wifi", "airplane",
                                  "sun", "speaker", "prev", "next", "pause", "repeat", "shuffle", "playlist",
-                                 "moon", "restart", "hekate", "download", "trash", "pad", "nextendo", "bluetooth", "trophy",
+                                 "moon", "restart", "hekate", "download", "trash", "pad", "nextendo", "bluetooth", "trophy", "stamp",
                                  "menu", "cube", "store", "playc", "folder", "photo", "check", "history", "az", "trend",
                                  "order", "sdcard", "gamecard", "gamecard-required", "search", "grid"}) {
             std::ifstream in(std::string(kAssets) + "icons/" + name + ".png", std::ios::binary | std::ios::ate);
@@ -2651,11 +2653,17 @@ void CardsActivity::openGamePage() {
     const ach::Earned earned = ach::load();
     m_gamePageDone = m_gamePageTotal = 0;
     m_gamePageTrophies.clear();
-    for (const switchu::packs::Achievement& p : pack.list) {
+    const bool greeny = withGreeny();
+    if (!greeny) for (const switchu::packs::Achievement& p : pack.list) {
         ++m_gamePageTotal;
         const bool got = earned.when.count(ach::key(g->id, ("p." + p.id).c_str())) > 0;
         if (got) ++m_gamePageDone;
         m_gamePageTrophies.push_back({p.name, p.about, got});
+    }
+    if (greeny) for (const switchu::greeny::Achievement& p : switchu::greeny::load(g->id, languageInUse())) {
+        ++m_gamePageTotal;
+        if (p.earned) ++m_gamePageDone;
+        m_gamePageTrophies.push_back({p.name, p.about, p.earned, p.stamp});
     }
     std::stable_partition(m_gamePageTrophies.begin(), m_gamePageTrophies.end(), [](const PageTrophy& t) { return !t.earned; }); // (the next to get first)
     if (!m_gamePageShots.empty()) app().gpu().waitIdle(); // (they may still be drawing)
@@ -2803,7 +2811,7 @@ void CardsActivity::drawGamePage(nxui::Renderer& r) {
             const PageTrophy& t = m_gamePageTrophies[i];
             const float ry = tro.y + 86.f + 58.f * static_cast<float>(i);
             r.drawCircle({tro.x + 44.f, ry + 22.f}, 20.f, t.earned ? nxui::Color(1.f, 0.82f, 0.34f, 0.18f * a) : nxui::Color(1.f, 1.f, 1.f, 0.07f * a), 32);
-            icon(r, "trophy", tro.x + 44.f, ry + 22.f, 20.f, t.earned ? gold : nxui::Color(0.5f, 0.53f, 0.58f, a));
+            icon(r, t.stamp ? "stamp" : "trophy", tro.x + 44.f, ry + 22.f, 20.f, t.earned ? gold : nxui::Color(0.5f, 0.53f, 0.58f, a));
             textMid(r, m_fLabel, fit(m_fLabel, t.name, tro.width - 100.f, 0.72f), tro.x + 76.f, ry + 12.f, kWhite.withAlpha(a), 0.72f);
             textMid(r, m_fBody, fit(m_fBody, t.about, tro.width - 100.f, 0.75f), tro.x + 76.f, ry + 34.f, mute, 0.75f);
         }
@@ -5246,6 +5254,13 @@ void CardsActivity::openProfile() {
     std::sort(m_shelf.begin(), m_shelf.end(), [](const ShelfMedal& a, const ShelfMedal& b) {
         return a.tier != b.tier ? a.tier > b.tier : a.when > b.when;
     });
+    if (withGreeny()) { // Greeny's instead: its medals and points, and what was earned last
+        m_profilePoints = m_greeny.points;
+        std::copy(std::begin(m_greeny.medals), std::end(m_greeny.medals), std::begin(m_profileMedals));
+        m_shelf.clear();
+        for (const switchu::greeny::Library::Unlock& u : m_greeny.latest)
+            m_shelf.push_back({u.a.name, u.a.tier, u.a.when, u.a.stamp});
+    }
     if (m_shelf.size() > 6) m_shelf.resize(6);
     m_profileRow = 0;
     m_profileUser = 0;
@@ -5376,7 +5391,7 @@ void CardsActivity::drawProfile(nxui::Renderer& r) {
     if (myCode.empty() && !m_profileCodesRead) myCode = tr("Reading...");
 #endif
     if (!myCode.empty()) textMid(r, m_fBody, myCode, tx, ay - 6.f, quiet.withAlpha(a));
-    const int level = 1 + m_profilePoints / 100;
+    const int level = m_greeny.empty() ? 1 + m_profilePoints / 100 : switchu::greeny::level(m_profilePoints).level;
     const std::string lv = trf("Level {n}", {std::to_string(level)}) + "  ·  " + trf("{n} points", {std::to_string(m_profilePoints)});
     const nxui::Rect chip{tx, ay + 22.f, measured(m_fPill, lv).x + 36.f, 40.f};
     if (md) softSurface(r, chip, 20.f, m_m3.primaryC, a);
@@ -5401,7 +5416,7 @@ void CardsActivity::drawProfile(nxui::Renderer& r) {
         r.drawRoundedRect(t, tile.withAlpha(tile.a * a), 20.f);
         const ShelfMedal& s = m_shelf[i];
         r.drawCircle({t.x + t.width * 0.5f, t.y + 36.f}, 22.f, medalColour(s.tier).withAlpha(a), 40);
-        icon(r, "trophy", t.x + t.width * 0.5f, t.y + 36.f, 22.f, nxui::Color(0.1f, 0.08f, 0.05f, 0.85f * a));
+        icon(r, s.stamp ? "stamp" : "trophy", t.x + t.width * 0.5f, t.y + 36.f, 22.f, nxui::Color(0.1f, 0.08f, 0.05f, 0.85f * a));
         const std::string label = fit(m_fBody, s.name, sw - 14.f, 0.85f);
         textMid(r, m_fBody, label, t.x + (t.width - measured(m_fBody, label).x * 0.85f) * 0.5f, t.y + 78.f, ink.withAlpha(a), 0.85f);
     }
@@ -5521,6 +5536,7 @@ constexpr float kTrophyTop = 212.f, kTrophyBottom = 612.f, kTrophyRowH = 72.f, k
 // chosen game's own, each with its medal and how far along it is.
 void CardsActivity::openTrophies() {
     namespace ach = switchu::achievements;
+    if (withGreeny()) return openGreenyTrophies();
     const ach::Earned earned = ach::load();
     for (auto& tab : m_trophyTabs) tab.clear();
     m_trophyPoints = 0;
@@ -5570,6 +5586,10 @@ void CardsActivity::openTrophies() {
     const ach::Facts all{earned.totalSeconds, earned.gamesPlayed, installed, ach::earnedFromPacks(earned)};
     for (const ach::Milestone& m : ach::kOverall)
         row(m_trophyTabs[1], m, all, earned.when.count(ach::overallKey(m.id)) || ach::progress(m, all) >= 1.f);
+    showTrophies();
+}
+
+void CardsActivity::showTrophies() {
     m_trophyTabs[2].clear();
     m_trophyGamesBuilt = false;
     m_trophyTab = m_trophyGame.empty() ? 1 : 0;
@@ -5580,6 +5600,89 @@ void CardsActivity::openTrophies() {
     m_audio.play("show_modal");
 }
 
+std::string CardsActivity::languageInUse() const {
+    const std::string tag = m_settings.language.empty() ? nxui::I18n::detectSystemLanguageTag() : m_settings.language;
+    return tag.substr(0, tag.find('-'));
+}
+
+// Greeny's achievements, when it's on the SD card, take the place of CardsNX's own. Read again with each return to
+// HOME (m_achJob); here only when they're wanted before that.
+bool CardsActivity::withGreeny() {
+    if (m_greeny.empty() && switchu::greeny::installed()) m_greeny = switchu::greeny::scan(languageInUse());
+    return !m_greeny.empty();
+}
+
+// The Achievements screen with Greeny's: this game's live ones and stamps, the last ones earned in any game, each game.
+void CardsActivity::openGreenyTrophies() {
+    for (auto& tab : m_trophyTabs) tab.clear();
+    m_trophyPoints = m_greeny.points;
+    std::copy(std::begin(m_greeny.medals), std::end(m_greeny.medals), std::begin(m_trophyMedals));
+    auto row = [this](std::vector<TrophyRow>& tab, const switchu::greeny::Achievement& a) -> TrophyRow& {
+        TrophyRow t;
+        t.name = a.name;
+        t.about = a.about;
+        t.tier = a.tier;
+        t.points = a.points;
+        t.done = a.earned;
+        t.progress = a.earned ? 1.f : 0.f;
+        t.status = tr(a.earned ? "Earned" : "Locked");
+        if (a.stamp) t.glyph = "stamp"; // (from the save: a stamp, not a trophy)
+        tab.push_back(std::move(t));
+        return tab.back();
+    };
+    m_trophyGame.clear();
+    const Game* g = current();
+    if (g && g->path.empty() && g->action.empty() && !g->homebrew)
+        for (const switchu::greeny::Achievement& a : switchu::greeny::load(g->id, languageInUse())) row(m_trophyTabs[0], a);
+    if (!m_trophyTabs[0].empty()) m_trophyGame = g->name;
+    std::unordered_map<std::uint64_t, std::string> names;
+    for (const auto& page : m_pages)
+        for (const Game& game : page)
+            if (game.path.empty() && game.action.empty()) names.emplace(game.id, game.name);
+    for (const switchu::greeny::Library::Unlock& u : m_greeny.latest) {
+        TrophyRow& t = row(m_trophyTabs[1], u.a);
+        if (const auto name = names.find(u.game); name != names.end()) t.about = name->second;
+        const std::time_t when = static_cast<std::time_t>(u.a.when);
+        std::tm day{};
+        char text[16];
+        if (when > 0 && localtime_r(&when, &day) && std::strftime(text, sizeof text, "%Y-%m-%d", &day)) t.status = text;
+    }
+    showTrophies();
+}
+
+// A game's two lists from Greeny: a trophy (live) and a stamp, how many of each are earned, and a bar. One above the
+// other, or side by side. False when the game has none.
+bool CardsActivity::drawGreeny(nxui::Renderer& r, const Game& g, const nxui::Rect& box, bool stacked, const nxui::Color& ink,
+                               const nxui::Color& track, const nxui::Color& fill) {
+    if (!g.path.empty() || !g.action.empty()) return false;
+    const auto it = m_greeny.games.find(g.id);
+    if (it == m_greeny.games.end()) return false;
+    std::vector<std::pair<const char*, switchu::greeny::Count>> lists;
+    if (it->second.live.total) lists.push_back({"trophy", it->second.live});
+    if (it->second.stamps.total) lists.push_back({"stamp", it->second.stamps});
+    float words = 0.f; // (the bars begin at the same place)
+    for (const auto& [glyph, c] : lists)
+        words = std::max(words, measured(m_fPill, std::to_string(c.earned) + " / " + std::to_string(c.total)).x * 0.85f);
+    const float n = static_cast<float>(lists.size());
+    const float w = stacked ? box.width : std::min(box.width / 2.f - 12.f, 260.f), h = stacked ? box.height / n : box.height;
+    for (size_t i = 0; i < lists.size(); ++i) {
+        const auto& [glyph, c] = lists[i];
+        const float x = box.x + (stacked ? 0.f : (w + 24.f) * static_cast<float>(i));
+        const float y = box.y + h * (stacked ? static_cast<float>(i) + 0.5f : 0.5f);
+        const bool all = c.earned == c.total;
+        const nxui::Color gold = nxui::Color(1.f, 0.82f, 0.34f, ink.a);
+        icon(r, glyph, x + 11.f, y, 22.f, all ? gold : ink);
+        textMid(r, m_fPill, std::to_string(c.earned) + " / " + std::to_string(c.total), x + 30.f, y, ink, 0.85f);
+        const nxui::Rect bar{x + 30.f + words + 12.f, y - 4.f, w - 42.f - words, 8.f};
+        if (bar.width < 20.f) continue;
+        r.drawRoundedRect(bar, track, 4.f);
+        if (c.earned)
+            r.drawRoundedRect({bar.x, bar.y, std::max(8.f, bar.width * static_cast<float>(c.earned) / static_cast<float>(c.total)), bar.height},
+                              all ? gold : fill, 4.f);
+    }
+    return true;
+}
+
 // Achievements > Each game: every installed game with achievements, how many of them are earned (a
 // bar each, and the points they brought), the most complete first.
 void CardsActivity::buildTrophyGames() {
@@ -5588,9 +5691,10 @@ void CardsActivity::buildTrophyGames() {
     std::vector<TrophyRow>& tab = m_trophyTabs[2];
     tab.clear();
     const ach::Earned earned = ach::load();
+    const bool greeny = !m_greeny.empty(); // (its own instead)
     for (const Game& g : m_pages[kGames]) {
         if (!g.path.empty() || !g.action.empty() || g.homebrew) continue;
-        const switchu::packs::Pack pack = switchu::packs::load(g.id);
+        const switchu::packs::Pack pack = greeny ? switchu::packs::Pack{} : switchu::packs::load(g.id);
         int done = 0, total = 0, points = 0;
         for (const switchu::packs::Achievement& p : pack.list) {
             ++total;
@@ -5599,8 +5703,15 @@ void CardsActivity::buildTrophyGames() {
                 points += ach::tierPoints(static_cast<ach::Tier>(1)); // (a game's own: silver)
             }
         }
+        if (const auto it = m_greeny.games.find(g.id); it != m_greeny.games.end()) {
+            for (const switchu::greeny::Count& c : {it->second.live, it->second.stamps}) {
+                done += c.earned;
+                total += c.total;
+                points += c.points;
+            }
+        }
         const ach::Facts play{g.playSeconds};
-        for (const ach::Milestone& m : ach::kPerGame) {
+        if (!greeny) for (const ach::Milestone& m : ach::kPerGame) {
             if (!hasPerfect(m, pack)) continue;
             ++total;
             if (earned.when.count(ach::key(g.id, m.id)) || ach::progress(m, play) >= 1.f) {
@@ -5677,16 +5788,18 @@ void CardsActivity::drawTrophies(nxui::Renderer& r) {
     const float x0 = kTrophyBox.x + 44.f, y0 = kTrophyBox.y + dy;
 
     // Your level: a medal with a ring that fills towards the next one.
-    const int level = 1 + m_trophyPoints / kPointsPerLevel, into = m_trophyPoints % kPointsPerLevel;
-    const float fill = static_cast<float>(into) / kPointsPerLevel * clamp01(m_trophyIn * 1.4f);
+    const switchu::greeny::Level at = m_greeny.empty() ? switchu::greeny::Level{1 + m_trophyPoints / kPointsPerLevel, m_trophyPoints % kPointsPerLevel, kPointsPerLevel}
+                                                       : switchu::greeny::level(m_trophyPoints);
+    const int level = at.level, into = at.into, perLevel = at.span;
+    const float fill = static_cast<float>(into) / static_cast<float>(perLevel) * clamp01(m_trophyIn * 1.4f);
     const float cx = x0 + 60.f, cy = y0 + 84.f;
     r.drawRoundedRectOutline({cx - 60.f, cy - 60.f, 120.f, 120.f}, track.withAlpha(track.a * a), 60.f, 7.f);
     constexpr int kSteps = 72;
     for (int i = 0; i < kSteps && static_cast<float>(i) / kSteps < fill; ++i) { // the ring, from the top round
         const float t0 = 6.28318f * static_cast<float>(i) / kSteps, t1 = 6.28318f * static_cast<float>(i + 1) / kSteps;
-        auto at = [&](float t, float rad) { return nxui::Vec2{cx + rad * std::sin(t), cy - rad * std::cos(t)}; };
-        r.drawTriangle(at(t0, 53.f), at(t0, 60.f), at(t1, 60.f), hue.withAlpha(a));
-        r.drawTriangle(at(t0, 53.f), at(t1, 60.f), at(t1, 53.f), hue.withAlpha(a));
+        auto on = [&](float t, float rad) { return nxui::Vec2{cx + rad * std::sin(t), cy - rad * std::cos(t)}; };
+        r.drawTriangle(on(t0, 53.f), on(t0, 60.f), on(t1, 60.f), hue.withAlpha(a));
+        r.drawTriangle(on(t0, 53.f), on(t1, 60.f), on(t1, 53.f), hue.withAlpha(a));
     }
     if (md) drawBumpy(r, cx, cy, 44.f, 9, 0.07f, m_m3.primaryC.withAlpha(a), spin);
     else r.drawCircle({cx, cy}, 44.f, accent(0.9f * a), 56);
@@ -5696,7 +5809,7 @@ void CardsActivity::drawTrophies(nxui::Renderer& r) {
     const float tx = cx + 92.f;
     textMid(r, m_fTitle, trf("Level {n}", {std::to_string(level)}), tx, cy - 24.f, ink.withAlpha(a));
     textMid(r, m_fBody, trf("{n} points", {std::to_string(m_trophyPoints)}) + "    "
-                            + trf("{n} to level {level}", {std::to_string(kPointsPerLevel - into), std::to_string(level + 1)}),
+                            + trf("{n} to level {level}", {std::to_string(perLevel - into), std::to_string(level + 1)}),
             tx, cy + 12.f, quiet.withAlpha(a));
     for (int t = 2, at = 0; t >= 0; --t, ++at) { // gold, silver, bronze
         const float mx = kTrophyBox.x + kTrophyBox.width - 76.f - 104.f * static_cast<float>(at);
@@ -5726,15 +5839,18 @@ void CardsActivity::drawTrophies(nxui::Renderer& r) {
     textMid(r, m_fBody, "L R", tabX + 6.f, tabY + 20.f, quiet.withAlpha(0.7f * a), 0.85f);
     if (m_trophyTab < 2 && !m_trophyTabs[m_trophyTab].empty()) { // this tab (+ > Achievements: the game's): how much is done
         const auto& tabList = m_trophyTabs[m_trophyTab];
-        const int got = static_cast<int>(std::count_if(tabList.begin(), tabList.end(), [](const TrophyRow& t) { return t.done; }));
-        const int pct = static_cast<int>(std::lround(100.f * static_cast<float>(got) / static_cast<float>(tabList.size())));
-        const std::string sum = std::to_string(pct) + "%  ·  " + trf("{n} of {total} earned", {std::to_string(got), std::to_string(tabList.size())});
+        const bool totals = m_trophyTab == 1 && !m_greeny.empty(); // (its list is only the last ones)
+        const int got = totals ? m_greeny.earned
+                               : static_cast<int>(std::count_if(tabList.begin(), tabList.end(), [](const TrophyRow& t) { return t.done; }));
+        const int of = totals ? m_greeny.total : static_cast<int>(tabList.size());
+        const int pct = static_cast<int>(std::lround(100.f * static_cast<float>(got) / static_cast<float>(std::max(1, of))));
+        const std::string sum = std::to_string(pct) + "%  ·  " + trf("{n} of {total} earned", {std::to_string(got), std::to_string(of)});
         const float right = kTrophyBox.x + kTrophyBox.width - 44.f, sw = measured(m_fBody, sum).x * 0.85f;
         const nxui::Rect sb{right - 170.f, tabY + 28.f, 170.f, 8.f};
         if (sb.x - 10.f > tabX + 40.f) {
             textMid(r, m_fBody, sum, right - sw, tabY + 10.f, quiet.withAlpha(a), 0.85f);
             r.drawRoundedRect(sb, track.withAlpha(track.a * a), 4.f);
-            if (got) r.drawRoundedRect({sb.x, sb.y, std::max(8.f, sb.width * got / static_cast<float>(tabList.size())), sb.height},
+            if (got) r.drawRoundedRect({sb.x, sb.y, std::max(8.f, sb.width * got / static_cast<float>(of)), sb.height},
                                        hue.withAlpha(a), 4.f);
         }
     }
@@ -5767,10 +5883,10 @@ void CardsActivity::drawTrophies(nxui::Renderer& r) {
         const float mx = cell.x + 44.f, my = cell.y + 42.f;
         if (t.done) {
             r.drawCircle({mx, my}, 26.f, medal.withAlpha(ca), 40);
-            icon(r, "trophy", mx, my, 26.f, nxui::Color(0.1f, 0.08f, 0.05f, 0.9f * ca));
+            icon(r, t.glyph, mx, my, 26.f, nxui::Color(0.1f, 0.08f, 0.05f, 0.9f * ca));
         } else {
             r.drawRoundedRectOutline({mx - 26.f, my - 26.f, 52.f, 52.f}, medal.withAlpha(0.55f * ca), 26.f, 2.5f);
-            icon(r, "trophy", mx, my, 24.f, quiet.withAlpha(0.6f * ca));
+            icon(r, t.glyph, mx, my, 24.f, quiet.withAlpha(0.6f * ca));
         }
         const int worth = t.points > 0 || t.game ? t.points : switchu::achievements::tierPoints(static_cast<switchu::achievements::Tier>(t.tier));
         const std::string pts = "+" + std::to_string(worth);
@@ -11111,6 +11227,7 @@ bool CardsActivity::handleTouch() {
         else if (inCircle(kPanel.x + 22.f + 262.f + 8.f + 38.5f, cy, 40.f)) hit = 1;
         else if (!(m_settings.hide & kHideGrid) && inCircle(right - 77.f - 8.f - 38.5f, cy, 40.f)) hit = 2;
         else if (inCircle(right - 38.5f, cy, 40.f)) hit = 3;
+        else if (panelGreenyRect().contains(x, y) && current() && m_greeny.games.count(current()->id)) openTrophies();
         if (hit >= 0) {
             m_zone = Zone::Bottom;
             m_bottomSel = hit;
@@ -11794,17 +11911,23 @@ void CardsActivity::onUpdate(float dt) {
             const auto installed = static_cast<std::uint32_t>(gameIds.size());
             const bool every = m_statsEvery;
             const long long seenAt = m_settings.achSeenAt;
-            m_achJob = std::async(std::launch::async, [played, names, every, seenAt, installed, media]() {
+            m_achJob = std::async(std::launch::async, [played, names, every, seenAt, installed, media, language = languageInUse()]() {
                 offScreenCore();
                 switchu::achievements::saveSkipped(media);
                 Achieved got = collectAchievements(played, names, every, seenAt, installed);
+                got.greeny = switchu::greeny::scan(language);
+                if (!got.greeny.empty()) { // CardsNX's own stay quiet: Greeny says its own during the game
+                    got.said.clear();
+                    got.unlocks.clear();
+                }
                 threadDone();
                 return got;
             });
         }
     }
     if (m_achJob.valid() && m_achJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        const Achieved got = m_achJob.get();
+        Achieved got = m_achJob.get();
+        m_greeny = std::move(got.greeny);
         if (got.newest > m_settings.achSeenAt) {
             m_settings.achSeenAt = got.newest;
             m_settings.save();
@@ -13035,10 +13158,14 @@ void CardsActivity::drawPanelSteam(nxui::Renderer& r, float a) {
         textMid(r, m_fTitle, name, 30.f, 300.f + slide, kWhite.withAlpha(a), 1.1f);
         const std::string sub = upper(g->playSeconds ? trf("Playtime: {t}", {playTime(g->playSeconds)})
                                       : m_page == kGames ? tr("Never played") : g->version);
+        float after = 31.f;
         if (!sub.empty()) {
             textMid(r, m_fPill, sub, 32.f, 336.f + slide, shade);
             textMid(r, m_fPill, sub, 31.f, 334.f + slide, nxui::Color(0.86f, 0.85f, 0.89f, a));
+            after += measured(m_fPill, sub).x + 34.f;
         }
+        drawGreeny(r, *g, {after, 320.f + slide, 480.f, 28.f}, false, nxui::Color(0.86f, 0.85f, 0.89f, a), nxui::Color(1.f, 1.f, 1.f, 0.25f * a),
+                   kWhite.withAlpha(a));
     }
     const float cy = 693.f;
     const nxui::Color paper(0.96f, 0.96f, 0.97f, a), ink(0.42f, 0.42f, 0.47f, a);
@@ -13629,6 +13756,13 @@ const nxui::Texture* CardsActivity::gameIconTexture() {
     return it != m_art.end() && it->second.icon && it->second.icon->valid() ? it->second.icon.get() : nullptr;
 }
 
+// The panel's middle, between its buttons (drawPanel, and a tap on it).
+nxui::Rect CardsActivity::panelGreenyRect() const {
+    const float left = kPanel.x + 22.f + 262.f + 8.f + 77.f + 26.f;
+    const float right = kPanel.x + kPanel.width - 22.f - 77.f - (m_settings.hide & kHideGrid ? 0.f : 85.f) - 26.f;
+    return {left, kPanel.y + 108.f, right - left, 77.f};
+}
+
 void CardsActivity::drawPanel(nxui::Renderer& r, float a) {
     if (m3()) return drawPanelM3(r, a);
     if (steam()) return drawPanelSteam(r, a);
@@ -13821,6 +13955,11 @@ void CardsActivity::drawPanel(nxui::Renderer& r, float a) {
     glassCircle(r, panel.x + 22.f + 262.f + 8.f + 38.5f, by + 38.5f, 77.f, bottom && m_bottomSel == 1, "dots", 32.f, a,
                 pressedOf(1));
     const float right = panel.x + panel.width - 22.f;
+    if (landed) { // between the buttons: Greeny's achievements of this game
+        const nxui::Rect box = panelGreenyRect();
+        drawGreeny(r, g, {box.x + dx, box.y + 4.f, box.width, box.height - 8.f}, true, kWhite.withAlpha(da), kWhite.withAlpha(0.2f * da),
+                   accent(da));
+    }
     if (!(m_settings.hide & kHideGrid))
         glassCircle(r, right - 77.f - 8.f - 38.5f, by + 38.5f, 77.f, bottom && m_bottomSel == 2, "grid", 32.f, a, pressedOf(2));
 #ifdef SWITCHU_MENU
@@ -14611,7 +14750,9 @@ void CardsActivity::drawPanelM3(nxui::Renderer& r, float a) {
     if (a < 0.999f) return;
     const float right = left - 24.f;
     const float ts = fitScale(m_fHead, g.name, right - tx, 0.55f);
-    textMid(r, m_fHead, fit(m_fHead, g.name, right - tx, ts), tx, cy - 20.f, c.onSurface.withAlpha(da), ts);
+    const bool greeny = drawGreeny(r, g, {tx, cy + 28.f, right - tx, 28.f}, false, c.onSurfaceVar.withAlpha(da), c.secondaryC.withAlpha(da),
+                                   c.primary.withAlpha(da));
+    textMid(r, m_fHead, fit(m_fHead, g.name, right - tx, ts), tx, cy - (greeny ? 34.f : 20.f), c.onSurface.withAlpha(da), ts);
     std::vector<std::string> facts;
     if (!g.action.empty()) {
         if (!g.author.empty()) facts.push_back(g.author);
@@ -14630,7 +14771,7 @@ void CardsActivity::drawPanelM3(nxui::Renderer& r, float a) {
         facts.push_back((to.empty() ? tr("Update to the latest version") : trf("Update to {version}", {to})) + " (+)");
     }
     float fx = tx;
-    const float fy = cy + 24.f;
+    const float fy = cy + (greeny ? 8.f : 24.f);
     for (size_t i = 0; i < facts.size() && fx < right - 40.f; ++i) {
         if (i) {
             r.drawCircle({fx + 10.f, fy}, 2.5f, c.outline.withAlpha(da), 12);
@@ -15648,6 +15789,16 @@ void CardsActivity::openGameInfo(const Game& g) {
     items.push_back(info(lastPlayed(g.lastPlayed), nullptr));
     if (!g.version.empty()) items.push_back(info("Version", [v = g.version]() { return v; }));
     items.push_back(info("Title ID", [id = g.id]() { return idText(id); }));
+    // Greeny's two lists, each only when this game has it.
+    const std::vector<switchu::greeny::Achievement> greeny = switchu::greeny::load(g.id, "en");
+    for (const bool stamps : {false, true}) {
+        const switchu::greeny::Count c = switchu::greeny::count(greeny, stamps);
+        if (!c.total) continue;
+        items.push_back(info(stamps ? "Stamp achievements" : "Live achievements", [c]() {
+            return trf("{n} of {total}", {std::to_string(c.earned), std::to_string(c.total)});
+        }));
+        items.back().detail = stamps ? "From your own save data, with Greeny" : "Unlocked while you play, with Greeny";
+    }
     items.push_back(action("Screenshots and videos", [this, id = g.id]() {
         m_galleryApp = id;
         openGallery(3);

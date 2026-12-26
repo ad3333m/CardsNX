@@ -63,7 +63,8 @@ sdmc:/
   flag accounts that use third-party clients, so using it is at your own risk.
 - **Companion app** on your phone: what's playing, the battery, today's play time, start a game, and new
   screenshots come to it by themselves.
-- **Achievements** with medals and points that build your level.
+- **Achievements** with medals and points that build your level. With [Greeny](https://github.com/JhondyDario/Greeny) on
+  the SD card, its live achievements and stamps take their place: under each game, on its page and on your shelf.
 - **News**, your **profile** with friend codes, **Nextendo** players online, and **Reboot to Hekate** in the
   power menu.
 - **Bug reports** from Settings send your logs straight to the developer.

@@ -4,6 +4,7 @@
 #include "VideoPlayer.hpp"
 #include "Mtp.hpp"
 #include "Settings.hpp"
+#include <switchu/greeny.hpp>
 #include <switchu/lock_screen_policy.hpp>
 #include "Switube.hpp"
 #include "Spotify.hpp"
@@ -490,7 +491,15 @@ private:
             int tier = 0, points = 0;
         };
         std::vector<Unlock> unlocks; // each new one, for its medal card
+        switchu::greeny::Library greeny;
     };
+    // Greeny (switchu/greeny.hpp): when it's on the SD card its achievements are the ones shown.
+    switchu::greeny::Library m_greeny;
+    bool withGreeny();
+    void openGreenyTrophies();
+    nxui::Rect panelGreenyRect() const;
+    bool drawGreeny(nxui::Renderer& r, const Game& g, const nxui::Rect& box, bool stacked, const nxui::Color& ink, const nxui::Color& track,
+                    const nxui::Color& fill);
     static Achieved collectAchievements(const std::vector<PlayStat>& stats, const std::map<std::uint64_t, std::string>& names,
                                         bool every, long long seenAt, std::uint32_t installed);
     std::future<Achieved> m_achJob;
@@ -501,6 +510,7 @@ private:
         int tier = 0, points = 0;
         bool done = false, heading = false, game = false; // game: a row of Each game (its points, earned)
         float progress = 0.f;
+        const char* glyph = "trophy";
     };
     struct TrophyToast {
         std::string name, game;
@@ -509,6 +519,7 @@ private:
     std::vector<TrophyRow> m_trophyRows, m_trophyTabs[3]; // (the tabs: this game, all games, each game)
     bool m_trophyGamesBuilt = false; // Each game: made the first time it's shown (every game's pack is read)
     void buildTrophyGames();
+    std::string languageInUse() const; // "es", "fr"... also when it's the console's
     int m_trophyTab = 1;
     std::string m_trophyGame; // this game's name (empty: no game chosen, only All games)
     std::deque<TrophyToast> m_trophyToasts;
@@ -516,11 +527,13 @@ private:
     int m_trophySel = 0, m_trophyPoints = 0, m_trophyMedals[3] = {};
     float m_trophyIn = 0.f, m_trophyScroll = 0.f, m_trophyToastAt = -1.f;
     void openTrophies();
+    void showTrophies();
     // The profile (the avatar: you, your level, the shelf of your best medals, your play) and search (Y).
     struct ShelfMedal {
         std::string name;
         int tier = 0;
         long long when = 0;
+        bool stamp = false; // (one of Greeny's stamps)
     };
     std::vector<ShelfMedal> m_shelf;
     bool m_profileOpen = false;
@@ -715,7 +728,7 @@ private:
     nxui::Rect m_gamePageHits[4]{}, m_askPlayHits[2]{}, m_gamePageCards[2]{}; // (cards: achievements, pictures)
     struct PageTrophy {
         std::string name, about;
-        bool earned = false;
+        bool earned = false, stamp = false;
     };
     std::vector<PageTrophy> m_gamePageTrophies;
     std::future<std::vector<Pixels>> m_gamePageShotsJob; // this game's newest pictures, small
