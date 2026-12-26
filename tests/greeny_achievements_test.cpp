@@ -38,7 +38,8 @@ int main() {
 
     const gr::Count live = gr::count(en, false), stamps = gr::count(en, true);
     assert(live.earned == 2 && live.total == 4 && live.points == 55); // (a repeated line, and one the list lacks: once, never)
-    assert(stamps.earned == 1 && stamps.total == 1 && stamps.points == 20);
+    assert(stamps.earned == 1 && stamps.total == 1 && stamps.points == 0); // (already met: earned, without its points)
+    assert(en[0].when == 1700000000 && en[1].when == 0 && !en[4].counts);
 
     assert(gr::load(id, "es", root)[0].name == "Primero");
     const auto fr = gr::load(id, "fr", root);
@@ -50,5 +51,22 @@ int main() {
     assert(gr::load(0x0100000000020000ULL, "en", root).empty());
     write(root + "/info/0100000000030000.txt", std::string(300 * 1024, 'a'));
     assert(gr::load(0x0100000000030000ULL, "en", root).empty());
+
+    // Every game at once: the totals leave out games with nothing earned, and the newest come first.
+    write(root + "/info/0100000000040000.txt", "[a]\nname = Uno\npoints = 20\n[b]\nname = Dos\n");
+    write(root + "/unlocked/0100000000040000.txt", "a|1800000000|1\n");
+    write(root + "/info/0100000000050000.txt", "[none]\nname = Nada\n");
+    write(root + "/info/notes.txt", "[x]\nname = x\n");
+    const gr::Library all = gr::scan("en", root);
+    assert(all.games.size() == 3 && all.games.at(id).live.earned == 2 && all.games.at(id).stamps.total == 1);
+    assert(all.earned == 4 && all.total == 7 && all.points == 75);
+    assert(all.medals[0] == 1 && all.medals[1] == 2 && all.medals[2] == 1);
+    assert(all.latest.size() == 4 && all.latest[0].a.name == "Uno" && all.latest[0].game == 0x0100000000040000ULL);
+    assert(gr::scan("en", root, 2).latest.size() == 2);
+    assert(gr::scan("en", root + "/nowhere").empty());
+
+    // Greeny's level: 50 points for the second, 100 more for the third...
+    assert(gr::level(0).level == 1 && gr::level(49).level == 1 && gr::level(50).level == 2);
+    assert(gr::level(149).level == 2 && gr::level(150).level == 3 && gr::level(160).into == 10 && gr::level(160).span == 150);
     std::filesystem::remove_all(temporary);
 }

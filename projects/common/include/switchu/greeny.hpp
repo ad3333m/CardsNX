@@ -10,6 +10,7 @@
 #include <system_error>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 // Greeny (https://github.com/JhondyDario/Greeny) is a separate homebrew that unlocks achievements while a game
@@ -24,7 +25,9 @@ struct Achievement {
     int points = 10; // Greeny's own default
     int tier = 0;    // 0 bronze, 1 silver, 2 gold
     bool earned = false;
-    bool stamp = false; // read from the save, not live
+    bool stamp = false;  // read from the save, not live
+    bool counts = true;  // (already met before Greeny looked: earned, without its points)
+    long long when = 0;  // earned at (seconds; 0: not said)
 };
 
 struct Count {
@@ -83,9 +86,13 @@ inline std::vector<Achievement> parse(const std::string& list, const std::string
         else if (key == "tier") r.tier = value;
         else if (key == "points") r.a.points = std::clamp(std::atoi(value.c_str()), 0, 100000);
     }
-    std::unordered_set<std::string> got;
+    std::unordered_map<std::string, std::pair<long long, bool>> got; // when, and whether its points count
     in = std::istringstream(unlocked);
-    for (std::string line; std::getline(in, line);) got.insert(trim(line.substr(0, line.find('|'))));
+    for (std::string line; std::getline(in, line);) {
+        const size_t a = line.find('|'), b = a == std::string::npos ? a : line.find('|', a + 1);
+        got.emplace(trim(line.substr(0, a)), std::make_pair(a == std::string::npos ? 0LL : std::atoll(line.c_str() + a + 1),
+                                                            b == std::string::npos || trim(line.substr(b + 1)) != "0"));
+    }
     std::unordered_map<std::string, std::pair<std::string, std::string>> words;
     in = std::istringstream(translated);
     for (std::string line; std::getline(in, line);) {
@@ -104,7 +111,11 @@ inline std::vector<Achievement> parse(const std::string& list, const std::string
         }
         if (r.a.name.empty()) r.a.name = r.a.id;
         r.a.tier = r.tier == "oro" ? 2 : r.tier == "plata" ? 1 : r.tier == "bronce" ? 0 : r.a.points <= 10 ? 0 : r.a.points <= 25 ? 1 : 2;
-        r.a.earned = got.count(r.a.id) != 0;
+        if (const auto g = got.find(r.a.id); g != got.end()) {
+            r.a.earned = true;
+            r.a.when = g->second.first;
+            r.a.counts = g->second.second;
+        }
         r.a.stamp = stamp;
         out.push_back(std::move(r.a));
     }
@@ -113,7 +124,7 @@ inline std::vector<Achievement> parse(const std::string& list, const std::string
 
 inline bool installed(const std::string& root = kRoot) {
     std::error_code ec;
-    return std::filesystem::is_directory(root, ec);
+    return std::filesystem::is_directory(root + "/info", ec) || std::filesystem::is_directory(root + "/stamps", ec);
 }
 
 // Greeny keeps one translation a game, in the language it was last used in: only good here if that's this one.
@@ -143,9 +154,73 @@ inline Count count(const std::vector<Achievement>& list, bool stamps) {
     for (const Achievement& a : list) {
         if (a.stamp != stamps) continue;
         ++c.total;
-        if (a.earned) ++c.earned, c.points += a.points;
+        if (a.earned) ++c.earned, c.points += a.counts ? a.points : 0;
     }
     return c;
+}
+
+// Every game Greeny has a list for, what was earned last, and the totals (the games with something earned).
+struct Library {
+    struct Game {
+        Count live, stamps;
+    };
+    struct Unlock {
+        std::uint64_t game = 0;
+        Achievement a;
+    };
+    std::unordered_map<std::uint64_t, Game> games;
+    std::vector<Unlock> latest; // the newest first
+    int earned = 0, total = 0, points = 0, medals[3] = {};
+
+    bool empty() const { return games.empty(); }
+};
+
+inline Library scan(const std::string& language, const std::string& root = kRoot, size_t keep = 60) {
+    Library all;
+    std::unordered_set<std::uint64_t> ids;
+    for (const char* folder : {"/info", "/stamps"}) {
+        std::error_code ec;
+        for (std::filesystem::directory_iterator it(root + folder, ec), end; !ec && it != end; it.increment(ec)) {
+            const std::string name = it->path().stem().string(), ext = it->path().extension().string();
+            if (name.size() != 16 || (ext != ".txt" && ext != ".inf")) continue;
+            if (const std::uint64_t id = std::strtoull(name.c_str(), nullptr, 16)) ids.insert(id);
+        }
+    }
+    for (const std::uint64_t id : ids) {
+        const std::vector<Achievement> list = load(id, language, root);
+        if (list.empty()) continue;
+        Library::Game& g = all.games[id];
+        g.live = count(list, false);
+        g.stamps = count(list, true);
+        for (const Count& c : {g.live, g.stamps}) {
+            if (!c.earned) continue;
+            all.earned += c.earned;
+            all.total += c.total;
+            all.points += c.points;
+        }
+        for (const Achievement& a : list) {
+            if (!a.earned) continue;
+            ++all.medals[a.tier];
+            all.latest.push_back({id, a});
+        }
+        // (kept short as it goes: a full card has thousands)
+        std::stable_sort(all.latest.begin(), all.latest.end(), [](const auto& x, const auto& y) { return x.a.when > y.a.when; });
+        if (all.latest.size() > keep) all.latest.resize(keep);
+    }
+    return all;
+}
+
+// The level Greeny itself shows for those points: each one takes 50 more than the last.
+struct Level {
+    int level = 1, into = 0, span = 50;
+};
+inline Level level(int points) {
+    Level l;
+    for (l.into = std::max(0, points); l.into >= l.span && l.level < 999; l.span = 50 * l.level) {
+        l.into -= l.span;
+        ++l.level;
+    }
+    return l;
 }
 
 } // namespace switchu::greeny

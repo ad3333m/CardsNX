@@ -36,6 +36,8 @@ same wallpaper rotation selection.
   (play time, a long session, coming back after months), and games with a pack
   have their own goals too. Settings > Home > Playtime milestones turns the
   milestones off; existing earned records are preserved. First-launch rewards are removed.
+  When [Greeny](https://github.com/JhondyDario/Greeny) has lists on the SD card (`config/greeny`), its achievements
+  are shown instead, and under the chosen game; CardsNX only reads those files. Without them nothing changes.
 - **Sorting:** the sort button in the top bar, or Settings > Home > Sort games.
 - **Storage:** Settings > Storage shows console/microSD capacity and software
   locations. Select installed software, a destination, and confirm the move.
